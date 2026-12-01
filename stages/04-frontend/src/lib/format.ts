@@ -99,6 +99,35 @@ export const across = (iso: string | null | undefined): string => {
   return `${span(diff)}前`
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * 会话列表的更新时间标签：24 小时内沿用相对时间（刚刚 / 12 分前 / 5 小时前），
+ * 1–3 天给「N 天前」，超过 3 天直接给北京日期，如 2026.11.28。
+ *
+ * 列表一行只放一个标签，所以「更新」后缀只跟在相对时间后面；纯日期本身已表示
+ * 更新日期，再拼「2026.11.28 更新」会读成一句别扭的话。
+ */
+export const sessionUpdated = (iso: string | null | undefined): string => {
+  if (!iso) return '—'
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return '—'
+  const diff = Date.now() - at.getTime()
+  // 更新时间的「未来」只可能来自客户端时钟偏差，按刚刚处理，不写成「20 分后更新」
+  if (diff < 10 * 1000) return '刚刚更新'
+  if (diff < DAY_MS) return `${across(iso)}更新`
+  if (diff <= 3 * DAY_MS) return `${Math.floor(diff / DAY_MS)} 天前更新`
+  // 用 formatToParts 自己拼，不依赖 locale 的分隔符（zh-CN 是 /，sv-SE 是 -）
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(at)
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}.${part('month')}.${part('day')}`
+}
+
 export const METRIC_CN: Record<string, string> = {
   temperature: '温度',
   voltage: '电压',

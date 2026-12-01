@@ -6,6 +6,7 @@ import Icon from '../components/Icon.vue'
 import Drawer from '../components/Drawer.vue'
 import Pager from '../components/Pager.vue'
 import StatusChip from '../components/StatusChip.vue'
+import SelectionDock from '../components/SelectionDock.vue'
 import { api, alarmWriteError } from '../lib/api'
 import type { AlarmStatistics } from '../lib/api'
 import { fetchAlarmViews } from '../lib/data'
@@ -40,6 +41,7 @@ const selected = ref<AlarmView | null>(null)
 /** 写操作共用一把锁：确认、单条归档、批量归档不并发，按钮同时置灰 */
 const busy = ref(false)
 const picked = ref<number[]>([])
+const batchMode = ref(false)
 
 const statusTabs: { key: StatusKey; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -183,40 +185,31 @@ const close = () => {
   syncQuery()
 }
 
-/* ---------------- 勾选与处置 ---------------- */
+/* ---------------- 选择与处置 ---------------- */
 
 const canAck = (alarm: AlarmView) => alarm.status === 'unhandled' && !alarm.recovered_at
 const ackLabel = (alarm: AlarmView) =>
   canAck(alarm) ? '确认告警' : alarm.status === 'recovered' ? '已恢复' : '已确认'
 
-const pageIds = computed(() => paged.value.map((row) => row.id))
-
-/** 全选只在「本页」范围生效，避免勾到翻页后看不见的行 */
-const pickState = computed<'none' | 'some' | 'all'>(() => {
-  const ids = pageIds.value
-  const hit = ids.filter((id) => picked.value.includes(id)).length
-  if (!ids.length || !hit) return 'none'
-  return hit === ids.length ? 'all' : 'some'
-})
-
 const togglePick = (id: number) => {
-  if (busy.value) return
+  if (busy.value || !batchMode.value) return
   picked.value = picked.value.includes(id)
     ? picked.value.filter((item) => item !== id)
     : [...picked.value, id]
 }
 
-const togglePickAll = () => {
+const toggleBatchMode = () => {
   if (busy.value) return
-  const ids = pageIds.value
-  picked.value = pickState.value === 'all'
-    ? picked.value.filter((id) => !ids.includes(id))
-    : [...new Set([...picked.value, ...ids])]
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) picked.value = []
 }
 
 const clearPicks = () => {
   picked.value = []
+  batchMode.value = false
 }
+
+const handleRow = (alarm: AlarmView) => batchMode.value ? togglePick(alarm.id) : open(alarm)
 
 /** 确认：后端只接受「未处理且未恢复」，被别人抢先时会回 409，这里顺手把页面拉回真实状态 */
 const ack = async (alarm: AlarmView) => {
@@ -236,6 +229,13 @@ const ack = async (alarm: AlarmView) => {
 
 const archiveOne = async (alarm: AlarmView) => {
   if (busy.value) return
+  const go = await askConfirm({
+    title: `归档告警 #${alarm.id}`,
+    body: '归档后这条告警不再出现在列表中，历史记录保留；目前没有撤销入口。',
+    confirmText: '确认归档',
+    danger: true,
+  })
+  if (!go) return
   busy.value = true
   try {
     await api.archiveAlarm(alarm.id)
@@ -267,7 +267,7 @@ const archivePicked = async () => {
     } else {
       toast('ok', `已归档 ${result.archived} 条告警`)
     }
-    picked.value = []
+    clearPicks()
     await load('quiet')
   } catch (error) {
     toast('bad', alarmWriteError(error))
@@ -384,26 +384,19 @@ const timeline = computed(() => {
           {{ tab.label }}
         </button>
       </div>
-    </div>
-
-    <!-- 勾选后出现的处置条：只对选中的编号生效，不清空筛选也不改变当前页 -->
-    <div v-if="picked.length" class="pickbar">
-      <span class="pickbar-count">已选 <b class="num">{{ picked.length }}</b> 条</span>
-      <span class="pickbar-hint">归档后不再出现在列表</span>
-      <span class="grow"></span>
-      <button class="btn btn-sm" :disabled="busy" @click="clearPicks">清空选择</button>
-      <button class="btn btn-sm btn-primary" :disabled="busy" @click="archivePicked">
-        <Icon name="inbox" :size="14" />归档所选
+      <button class="btn batch-toggle" :class="{ 'is-on': batchMode }" :aria-pressed="batchMode" :disabled="busy || loading" @click="toggleBatchMode">
+        <Icon name="archive" :size="17" />{{ batchMode ? '退出批量' : '批量归档' }}
       </button>
     </div>
+
+    <p v-if="batchMode" class="batch-hint">点击告警行选择或取消；可翻页继续选择。</p>
 
     <div v-if="loading" class="loading">读取告警…</div>
     <div v-else class="table-wrap">
       <table class="table alarm-table">
         <colgroup>
-          <col style="width: 4%" />
           <col style="width: 8%" />
-          <col style="width: 26%" />
+          <col style="width: 30%" />
           <col style="width: 11%" />
           <col style="width: 15%" />
           <col style="width: 11%" />
@@ -413,19 +406,6 @@ const timeline = computed(() => {
         </colgroup>
         <thead>
           <tr>
-            <th class="pick">
-              <span
-                class="pick-box"
-                :class="{ 'is-on': pickState === 'all', 'is-half': pickState === 'some' }"
-                role="checkbox"
-                :aria-checked="pickState === 'all'"
-                aria-label="选择本页全部告警"
-                :title="pickState === 'all' ? '取消本页全选' : '选择本页全部'"
-                @click="togglePickAll"
-              >
-                <Icon v-if="pickState === 'all'" name="check" :size="10" />
-              </span>
-            </th>
             <th>级别</th>
             <th>设备</th>
             <th>指标</th>
@@ -441,21 +421,13 @@ const timeline = computed(() => {
             v-for="row in paged"
             :key="row.id"
             class="is-click"
-            :class="{ 'is-picked': picked.includes(row.id) }"
-            @click="open(row)"
+            :class="{ 'is-picked': picked.includes(row.id), 'is-selectable': batchMode }"
+            :aria-selected="batchMode ? picked.includes(row.id) : undefined"
+            tabindex="0"
+            @click="handleRow(row)"
+            @keydown.enter.prevent="handleRow(row)"
+            @keydown.space.prevent="handleRow(row)"
           >
-            <td class="pick" @click.stop>
-              <span
-                class="pick-box"
-                :class="{ 'is-on': picked.includes(row.id) }"
-                role="checkbox"
-                :aria-checked="picked.includes(row.id)"
-                :aria-label="`选择告警 #${row.id}`"
-                @click="togglePick(row.id)"
-              >
-                <Icon v-if="picked.includes(row.id)" name="check" :size="10" />
-              </span>
-            </td>
             <td>
               <StatusChip :tone="toneOf(row.level)" :label="LEVEL_CN[row.level]" />
             </td>
@@ -481,14 +453,15 @@ const timeline = computed(() => {
               <span class="num">{{ clock(row.triggered_at) }}</span>
               <span class="day">{{ dayOf(row.triggered_at) }}</span>
             </td>
-            <td class="archive-cell" @click.stop>
-              <button class="archive-action" :disabled="busy" title="归档告警" :aria-label="`归档告警 #${row.id}`" @click="archiveOne(row)">
+            <td class="archive-cell">
+              <span v-if="batchMode" class="select-mark" :class="{ 'is-on': picked.includes(row.id) }" aria-hidden="true"><Icon v-if="picked.includes(row.id)" name="check" :size="12" /></span>
+              <button v-else class="archive-action" :disabled="busy" title="归档告警" :aria-label="`归档告警 #${row.id}`" @click.stop="archiveOne(row)">
                 <Icon name="archive" :size="17" />
               </button>
             </td>
           </tr>
           <tr v-if="!paged.length">
-            <td colspan="9" class="empty">当前筛选下没有告警。</td>
+            <td colspan="8" class="empty">当前筛选下没有告警。</td>
           </tr>
         </tbody>
       </table>
@@ -501,6 +474,8 @@ const timeline = computed(() => {
       :page-size="pageSize"
     />
   </section>
+
+  <SelectionDock :count="picked.length" noun="告警" :busy="busy" @clear="clearPicks" @archive="archivePicked" />
 
   <!-- 详情 -->
   <Drawer
@@ -687,67 +662,17 @@ const timeline = computed(() => {
   color: var(--ink-4);
 }
 
-/* ---------- 勾选与处置条 ---------- */
-
-.alarm-table th.pick,
-.alarm-table td.pick {
-  padding-right: 0;
-}
-
-.pick-box {
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid var(--line-strong);
-  background: var(--field-bg);
-  color: #fff;
-  cursor: pointer;
-  vertical-align: middle;
-}
-
-.pick-box.is-on {
-  background: var(--brand);
-  border-color: var(--brand);
-}
-
-/* 半选：左半品牌色右半留白，和任务记录里的复选框同一写法 */
-.pick-box.is-half {
-  background: linear-gradient(90deg, var(--brand) 50%, var(--field-bg) 50%);
-  border-color: var(--brand);
-}
-
-.pickbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 18px 12px;
-  padding: 7px 10px 7px 12px;
-  border-radius: var(--r-md);
-  background: var(--brand-soft);
-  border: 1px solid var(--brand-line);
-  font-size: 12px;
-  color: var(--brand-deep);
-}
-
-.pickbar .grow {
-  flex: 1;
-}
-
-.pickbar-count b {
-  font-size: 13.5px;
-}
-
-.pickbar-hint {
-  font-size: 11px;
-  color: var(--ink-4);
-}
-
-/* 勾选行的底色压过 hover 的浅灰，否则鼠标一过就看不出选中了 */
-.alarm-table tbody tr.is-picked:hover td {
-  background: var(--brand-soft);
-}
+/* ---------- 批量模式 ---------- */
+.batch-toggle { margin-left:auto; min-width:132px; height:44px; padding:0 18px; font-size:14px; }
+.batch-toggle.is-on { color:var(--brand-deep); border-color:var(--brand-line); background:var(--brand-soft); }
+.batch-hint { margin:0; padding:0 18px 12px; color:var(--ink-2); font-size:12px; }
+.alarm-table tbody tr td { transition:background-color .22s ease, box-shadow .22s ease; }
+.alarm-table tbody tr.is-selectable:hover td { background:color-mix(in srgb, var(--brand-soft) 58%, var(--card)); }
+.alarm-table tbody tr.is-picked td,
+.alarm-table tbody tr.is-picked:hover td { background:var(--brand-soft); }
+.alarm-table tbody tr.is-picked td:first-child { box-shadow:inset 3px 0 var(--brand); }
+.alarm-table tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+@media (prefers-reduced-motion:reduce) { .alarm-table tbody tr td { transition:none; } }
 
 /* ---------- 抽屉 ---------- */
 
@@ -897,11 +822,6 @@ const timeline = computed(() => {
 @media (max-width: 900px) {
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /* 窄屏先牺牲说明文字，把按钮留给处置动作 */
-  .pickbar-hint {
-    display: none;
   }
 
   .strip-cell:nth-child(3) {

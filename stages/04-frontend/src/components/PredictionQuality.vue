@@ -7,6 +7,7 @@ import DriftReading from './DriftReading.vue'
 import QualityDialog from './QualityDialog.vue'
 import QualityTrend from './QualityTrend.vue'
 import Pager from './Pager.vue'
+import SelectionDock from './SelectionDock.vue'
 import { api } from '../lib/api'
 import { shortVersion } from '../lib/version'
 import type {
@@ -65,6 +66,7 @@ const DRIFT_PAGE_SIZE = 10
 const driftPage = ref(1)
 const driftTotal = ref(0)
 const pickedDrift = ref<Set<number>>(new Set())
+const driftBatchMode = ref(false)
 const archivingDrift = ref(false)
 
 const loading = computed(
@@ -123,24 +125,56 @@ const loadDrift = () =>
   )
 
 const driftPages = computed(() => Math.max(1, Math.ceil(driftTotal.value / DRIFT_PAGE_SIZE)))
-const allDriftPicked = computed(
-  () => drift.value.length > 0 && drift.value.every((item) => pickedDrift.value.has(item.id)),
-)
-
 watch(driftPage, () => {
-  pickedDrift.value = new Set()
   void loadDrift()
 })
 
 const togglePickDrift = (id: number) => {
+  if (!driftBatchMode.value || archivingDrift.value) return
   const next = new Set(pickedDrift.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
   pickedDrift.value = next
 }
 
-const togglePickAllDrift = () => {
-  pickedDrift.value = allDriftPicked.value ? new Set() : new Set(drift.value.map((item) => item.id))
+const toggleDriftBatchMode = () => {
+  if (archivingDrift.value) return
+  driftBatchMode.value = !driftBatchMode.value
+  if (!driftBatchMode.value) pickedDrift.value = new Set()
+}
+
+const clearDriftPicks = () => {
+  pickedDrift.value = new Set()
+  driftBatchMode.value = false
+}
+
+const refreshAfterDriftArchive = async (archivedIds: number[]) => {
+  if (driftPage.value > 1 && drift.value.every((item) => archivedIds.includes(item.id))) driftPage.value -= 1
+  else await loadDrift()
+}
+
+const archiveOneDrift = async (event: DriftEvent) => {
+  if (archivingDrift.value) return
+  const confirmed = await askConfirm({
+    title: `归档漂移事件 #${event.id}`,
+    body: '归档后这条漂移事件不再出现在列表中，原始观察记录保留。',
+    confirmText: '确认归档',
+    danger: true,
+  })
+  if (!confirmed) return
+  archivingDrift.value = true
+  try {
+    const result = await api.archiveDrifts([event.id])
+    if (result.archived) {
+      toast('ok', `漂移事件 #${event.id} 已归档`)
+      pickedDrift.value = new Set([...pickedDrift.value].filter((id) => id !== event.id))
+    } else toast('warn', '事件未能归档，列表已重新载入')
+    await refreshAfterDriftArchive(result.archived ? [event.id] : [])
+  } catch (error) {
+    toast('bad', `归档失败：${error instanceof Error ? error.message : String(error)}`)
+  } finally {
+    archivingDrift.value = false
+  }
 }
 
 /** 归档只打标记：原始观察记录保留，列表默认不再返回；失败项不中断其余 */
@@ -150,7 +184,8 @@ const archivePickedDrift = async () => {
   const confirmed = await askConfirm({
     title: `归档 ${ids.length} 条漂移事件`,
     body: '归档只打标记，原始观察记录保留；归档后默认列表不再显示这些事件。',
-    confirmText: '归档',
+    confirmText: `归档 ${ids.length} 条`,
+    danger: true,
   })
   if (!confirmed) return
   archivingDrift.value = true
@@ -161,10 +196,8 @@ const archivePickedDrift = async () => {
     } else {
       toast('ok', `已归档 ${result.archived} 条漂移事件`)
     }
-    pickedDrift.value = new Set()
-    /* 整页都被归档时往回退一页，避免停在一张空表上 */
-    if (result.archived >= drift.value.length && driftPage.value > 1) driftPage.value -= 1
-    else await loadDrift()
+    if (result.archived) clearDriftPicks()
+    await refreshAfterDriftArchive(ids.filter((id) => !result.failed.includes(id)))
   } catch (error) {
     toast('bad', `归档失败：${error instanceof Error ? error.message : String(error)}`)
   } finally {
@@ -252,6 +285,7 @@ const batch = computed(() => summary.value?.batch ?? null)
 const hasBatch = computed(() => Boolean(batch.value && batch.value.total > 0))
 const batchHitRate = computed(() => (hasBatch.value ? ratioOf(batch.value!.rate) : '—'))
 const section = ref<'drift' | 'models' | 'windows' | 'analysis'>('drift')
+watch(section, (next) => { if (next !== 'drift') clearDriftPicks() })
 const sections = [
   { key: 'drift', label: '漂移事件' }, { key: 'models', label: '模型版本' },
   { key: 'windows', label: '窗口评估' }, { key: 'analysis', label: 'AI 解读与重训' },
@@ -460,22 +494,27 @@ const levelHint = (value: string) => LEVEL_HINT[value] || value
       <div class="section-heading">
         <h2>漂移记录</h2>
         <div class="controls" v-if="drift.length">
-          <label class="pick"><input type="checkbox" :checked="allDriftPicked" @change="togglePickAllDrift" /> 全选本页</label>
-          <button v-if="pickedDrift.size" class="btn btn-sm" :disabled="archivingDrift" @click="archivePickedDrift">{{ archivingDrift ? '归档中…' : '归档选中 ' + pickedDrift.size + ' 条' }}</button>
+          <button class="btn batch-toggle" :class="{ 'is-on': driftBatchMode }" :aria-pressed="driftBatchMode" :disabled="archivingDrift" @click="toggleDriftBatchMode">
+            <Icon name="archive" :size="17" />{{ driftBatchMode ? '退出批量' : '批量归档' }}
+          </button>
         </div>
       </div>
-      <article v-for="event in drift" :key="event.id" class="event">
-        <input type="checkbox" :aria-label="'选择事件 ' + event.id" :checked="pickedDrift.has(event.id)" @change="togglePickDrift(event.id)" />
+      <p v-if="driftBatchMode" class="batch-hint">点击记录选择或取消；可翻页继续选择。</p>
+      <article v-for="event in drift" :key="event.id" class="event" :class="{ 'is-selectable': driftBatchMode, 'is-picked': pickedDrift.has(event.id) }" :role="driftBatchMode ? 'button' : undefined" :tabindex="driftBatchMode ? 0 : undefined" :aria-pressed="driftBatchMode ? pickedDrift.has(event.id) : undefined" @click="driftBatchMode && togglePickDrift(event.id)" @keydown.enter.prevent="driftBatchMode && togglePickDrift(event.id)" @keydown.space.prevent="driftBatchMode && togglePickDrift(event.id)">
         <div class="event-id">
           <div><b>{{ signalText(event.signal) }}</b> <span :title="levelHint(event.level)">{{ event.level }}</span></div>
           <time>{{ stamp(event.detected_at) }}</time>
         </div>
         <DriftReading :event="event" />
-        <StatusChip :tone="isTriggered(event) ? 'bad' : event.action === 'watch' ? 'warn' : 'idle'" :label="isTriggered(event) && event.action !== 'triggered' ? '已触发 · ' + actionText(event.action) : actionText(event.action)" />
+        <div class="event-status"><StatusChip :tone="isTriggered(event) ? 'bad' : event.action === 'watch' ? 'warn' : 'idle'" :label="isTriggered(event) && event.action !== 'triggered' ? '已触发 · ' + actionText(event.action) : actionText(event.action)" /></div>
+        <span v-if="driftBatchMode" class="select-mark" :class="{ 'is-on': pickedDrift.has(event.id) }" aria-hidden="true"><Icon v-if="pickedDrift.has(event.id)" name="check" :size="12" /></span>
+        <button v-else class="archive-action" :disabled="archivingDrift" :title="`归档漂移事件 #${event.id}`" :aria-label="`归档漂移事件 #${event.id}`" @click.stop="archiveOneDrift(event)"><Icon name="archive" :size="17" /></button>
       </article>
       <p v-if="!drift.length" class="empty">{{ driftRequest.pending.value ? '正在读取…' : driftRequest.error.value ? '漂移记录暂不可用' : '没有未归档的漂移事件' }}</p>
       <Pager v-if="drift.length" :page="driftPage" :total-pages="driftPages" :total="driftTotal" :page-size="DRIFT_PAGE_SIZE" @update:page="driftPage = $event" />
     </section>
+
+    <SelectionDock v-if="section === 'drift'" :count="pickedDrift.size" noun="漂移事件" :busy="archivingDrift" @clear="clearDriftPicks" @archive="archivePickedDrift" />
 
     <section v-if="section === 'models'" class="card panel">
       <div class="section-heading"><h2>版本台账</h2></div>
@@ -610,11 +649,23 @@ const levelHint = (value: string) => LEVEL_HINT[value] || value
 .section-nav button { flex:none; padding:10px 3px; color:var(--ink-2); border-bottom:3px solid transparent; font-weight:600 }
 .section-nav button[aria-pressed=true] { color:var(--brand-deep); border-bottom-color:var(--brand) }
 .section-nav b { font-size:12px; font-variant-numeric:tabular-nums }
-.event { display:grid; grid-template-columns:18px minmax(150px,.9fr) minmax(240px,1.8fr) minmax(65px,auto); align-items:center; gap:clamp(10px,2vw,24px); padding:18px 0; border-top:1px solid var(--line-soft) }
+.event { display:grid; grid-template-columns:minmax(150px,.9fr) minmax(240px,1.8fr) minmax(65px,auto) 34px; align-items:center; gap:clamp(10px,2vw,24px); padding:16px 10px; border-top:1px solid var(--line-soft); border-radius:var(--r-sm); transition:background-color .22s ease, box-shadow .22s ease }
+.event.is-selectable { cursor:pointer }
+.event.is-selectable:hover { background:color-mix(in srgb, var(--brand-soft) 58%, var(--card)) }
+.event.is-picked,.event.is-picked:hover { background:var(--brand-soft); box-shadow:inset 3px 0 var(--brand) }
+.event:focus-visible { outline:2px solid var(--brand); outline-offset:-2px }
+.event-status { justify-self:start }
+.archive-action { display:grid; place-items:center; width:32px; height:34px; border-radius:var(--r-sm); color:var(--ink-3); background:transparent; border:0; cursor:pointer }
+.archive-action:hover { color:var(--brand); background:var(--brand-soft) }
+.archive-action:focus-visible { outline:2px solid var(--brand) }
+.archive-action:disabled { opacity:.4; cursor:wait }
+.batch-toggle { min-width:132px; height:44px; padding:0 18px; font-size:14px }
+.batch-toggle.is-on { color:var(--brand-deep); border-color:var(--brand-line); background:var(--brand-soft) }
+.batch-hint { color:var(--ink-2); font-size:12px; margin:0 0 10px }
+.event .select-mark { justify-self:center }
 .panel>.section-heading { margin-bottom:14px }
 .event-id span { font-size:12px; color:var(--ink-2) }
 time,.model-name span { display:block; margin-top:4px }
-.event input,.pick input { accent-color:var(--brand) }
 .model-row { display:flex; align-items:center; gap:14px; border-top:1px solid var(--line-soft); padding:14px 0; flex-wrap:wrap }
 .model-name { flex:1; min-width:140px; padding:0; text-align:left; overflow-wrap:anywhere }
 .model-name:hover strong { text-decoration:underline }
@@ -634,8 +685,11 @@ time,.model-name span { display:block; margin-top:4px }
 .metric-table { width:100%; table-layout:fixed; overflow-wrap:anywhere }
 .metric-table td { white-space:normal }
 @media(max-width:850px) {
-  .event { grid-template-columns:18px minmax(0,1fr) auto }
-  .event .reading { grid-column:2/-1; grid-row:2 }
+  .event { grid-template-columns:minmax(0,1fr) auto 34px; gap:10px }
+  .event-id { grid-column:1; grid-row:1 }
+  .event-status { grid-column:2; grid-row:1 }
+  .event .reading { grid-column:1/-1; grid-row:2 }
+  .event .archive-action,.event .select-mark { grid-column:3; grid-row:1 }
   .split { grid-template-columns:1fr }
 }
 @media(max-width:630px) {
@@ -647,4 +701,5 @@ time,.model-name span { display:block; margin-top:4px }
   .section-nav { gap:8px }
   .section-nav button { font-size:13px }
 }
+@media(prefers-reduced-motion:reduce) { .event { transition:none } }
 </style>

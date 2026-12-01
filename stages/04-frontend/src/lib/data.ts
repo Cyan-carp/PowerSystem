@@ -43,6 +43,21 @@ export async function fetchAlarmViews(limit = 100): Promise<{ list: AlarmView[];
 
 /** 预测因子名 → 中文，未收录的保留原名，避免编造语义。 */
 export const FEATURE_CN: Record<string, string> = {
+  temperature_last: '窗口末温度',
+  temperature_mean: '平均温度',
+  temperature_std: '温度标准差',
+  temperature_slope: '温度变化率',
+  temperature_residual_last: '温度残差',
+  temperature_residual_slope: '温度残差变化率',
+  temperature_rising_minutes: '温度残差上升次数',
+  power_last: '窗口末功率',
+  power_mean: '平均功率',
+  power_std: '功率标准差',
+  power_slope: '功率变化率',
+  voltage_mean: '平均电压',
+  voltage_std: '电压标准差',
+  current_mean: '平均电流',
+  current_std: '电流标准差',
   temperature_mean_1h: '近 1 小时平均温度',
   power_drop_ratio: '功率跌落比例',
   voltage_std_1h: '近 1 小时电压标准差',
@@ -51,8 +66,24 @@ export const FEATURE_CN: Record<string, string> = {
 }
 
 export const FEATURE_UNIT: Record<string, string> = {
+  temperature_last: '℃',
+  temperature_mean: '℃',
+  temperature_std: '℃',
+  temperature_slope: '℃/min',
+  temperature_residual_last: '℃',
+  temperature_residual_slope: '℃/min',
+  // features.extract 实际计数相邻有效采样的残差上升，不是连续持续分钟数。
+  temperature_rising_minutes: '次',
+  power_last: 'kW',
+  power_mean: 'kW',
+  power_std: 'kW',
+  power_slope: 'kW/min',
+  voltage_mean: 'V',
+  voltage_std: 'V',
+  current_mean: 'A',
+  current_std: 'A',
   temperature_mean_1h: '℃',
-  power_drop_ratio: '',
+  power_drop_ratio: '无量纲',
   voltage_std_1h: 'V',
   current_mean_1h: 'A',
   fault_code_24h: '次',

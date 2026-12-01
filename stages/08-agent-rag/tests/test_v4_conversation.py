@@ -36,7 +36,7 @@ def reply(text): return {'role': 'assistant', 'content': text}
     ('设备日常巡检需要检查什么', '检查外观、接线及运行记录；按资料适用范围制定清单。[巡检资料](rag://K123)'),
     ('这两句话什么意思：证据不足，不能报告设备状态', '它表示资料还不足以支持现场判断，需要补充证据。'),
     ('这两句话什么意思：“这台设备证据不足，不能报告当前状态”', '这是说明证据不足，不能据此断言正常。'),
-    ('Redis是什么，晚餐可以吃什么', 'Redis是内存数据库。晚餐可以选择米饭、蔬菜和蛋白质。'),
+    ('Redis是什么，晚餐可以吃什么', 'Redis是内存数据库。日常用餐不在服务范围内，可以继续问我技术问题。'),
     ('谢谢', '不客气！'),
 ])
 async def test_natural_answers_are_not_overwritten(question, answer):
@@ -115,7 +115,7 @@ async def test_current_queries_never_replay_sensitive_reports():
 
 def test_context_targets_and_capabilities_are_explicit():
     prompt=v4.prompt([{'function':{'name':'get_ops_task'}}])
-    for required in ('id ASC','energy_daily','24小时遥测不能替代','尚无产物','get_ops_task','实时天气'):
+    for required in ('id ASC','energy_daily','24小时遥测不能替代','当前尚未接入','get_ops_task','实时天气'):
         assert required in prompt
     assert v4.intent('这两句话什么意思')=='explanation'
     assert v4.intent('现在第二台设备的状态如何')!='explanation'
@@ -274,19 +274,19 @@ async def test_v4_http_gate_and_history_reload_with_file_fixture(tmp_path):
             return tid
     config=cfg();config.audit_dir=tmp_path/'audit'
     headers={'X-PowerSystem-Token':config.service_token,'Authorization':'Bearer synthetic-user'}
-    provider=Provider([reply('Redis解释和晚餐建议。')])
+    provider=Provider([reply('Redis解释和简短范围引导。')])
     app=create_app(config,FileStore(),Redis(),provider,Tools(config,None,None))
     async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
         response=await client.post('/internal/agent/chat',headers=headers,json={'user_id':1,'message':'解释Redis，再推荐晚餐'})
         result=response.json();sid=result['session_id']
-        assert result['status']=='answered' and result['answer_markdown']=='Redis解释和晚餐建议。'
+        assert result['status']=='answered' and result['answer_markdown']=='Redis解释和简短范围引导。'
         assert (await client.get('/health')).json()['boundaries']['v4_assistant'] is True
     follow=Provider([reply('这是对刚才文字的解释。')])
     app=create_app(config,FileStore(),Redis(),follow,Tools(config,None,None))
     async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
         response=await client.post('/internal/agent/chat',headers=headers,json={'user_id':1,'message':'这两句话什么意思','session_id':sid})
         assert response.json()['status']=='answered'
-        assert 'Redis解释和晚餐建议' in str(follow.requests)
+        assert 'Redis解释和简短范围引导' in str(follow.requests)
         denied=await client.post('/internal/agent/chat',headers=headers,json={'user_id':2,'message':'继续','session_id':sid})
         assert denied.status_code==404
 

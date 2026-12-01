@@ -149,8 +149,8 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <div class="account-layout">
-    <section class="card">
+  <div class="account-layout" :class="{ 'is-admin': account?.role === 'admin' }">
+    <section class="card profile-card">
       <div class="card-head"><h2 class="card-title">本人资料</h2></div>
       <div class="card-body">
         <p v-if="loading" class="state" role="status">正在读取账号资料…</p>
@@ -159,59 +159,79 @@ onMounted(() => { void load() })
           <button type="button" class="btn btn-sm" @click="load">重试</button>
         </div>
         <dl v-else-if="account" class="account-facts">
-          <dt>账号</dt><dd>{{ account.username }}</dd>
-          <dt>姓名</dt><dd>{{ account.real_name || '未设置' }}</dd>
-          <dt>角色</dt><dd>{{ role }}</dd>
+          <div><dt>账号</dt><dd>{{ account.username }}</dd></div>
+          <div><dt>姓名</dt><dd>{{ account.real_name || '未设置' }}</dd></div>
+          <div><dt>角色</dt><dd>{{ role }}</dd></div>
         </dl>
       </div>
     </section>
 
-    <section class="card">
+    <section class="card form-card">
       <div class="card-head"><h2 class="card-title">修改密码</h2></div>
       <div class="card-body">
         <p class="explain">修改成功后，此账号在所有设备上的旧登录会话都会失效。</p>
         <form class="password-form" novalidate @submit.prevent="submit">
-          <label for="current-password">当前密码</label>
-          <input id="current-password" ref="currentInput" v-model="form.current" class="field" :type="reveal ? 'text' : 'password'" autocomplete="current-password" :disabled="busy" @input="error = ''" />
-          <label for="new-password">新密码</label>
-          <input id="new-password" v-model="form.next" class="field" :type="reveal ? 'text' : 'password'" autocomplete="new-password" :disabled="busy" aria-describedby="password-rule" @input="error = ''" />
-          <p id="password-rule" class="hint">8–72 字节；中文字符可能占多个字节。</p>
-          <label for="confirm-password">确认新密码</label>
-          <input id="confirm-password" v-model="form.confirm" class="field" :type="reveal ? 'text' : 'password'" autocomplete="new-password" :disabled="busy" @input="error = ''" />
-          <label class="reveal">
-            <input v-model="reveal" type="checkbox" :disabled="busy" />
-            <Icon :name="reveal ? 'eyeOff' : 'eye'" :size="15" />
-            {{ reveal ? '隐藏密码' : '显示密码' }}
-          </label>
-          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button type="submit" class="btn btn-primary submit" :disabled="busy || loading || !!loadError">
-            {{ busy ? '正在修改…' : '修改密码' }}
-          </button>
+          <div class="form-field">
+            <label for="current-password">当前密码</label>
+            <input id="current-password" ref="currentInput" v-model="form.current" class="field" :type="reveal ? 'text' : 'password'" autocomplete="current-password" :disabled="busy" @input="error = ''" />
+          </div>
+          <div class="form-field">
+            <label for="new-password">新密码</label>
+            <input id="new-password" v-model="form.next" class="field" :type="reveal ? 'text' : 'password'" autocomplete="new-password" :disabled="busy" aria-describedby="password-rule" @input="error = ''" />
+            <p id="password-rule" class="hint">8–72 字节；中文字符可能占多个字节。</p>
+          </div>
+          <div class="form-field">
+            <label for="confirm-password">确认新密码</label>
+            <input id="confirm-password" v-model="form.confirm" class="field" :type="reveal ? 'text' : 'password'" autocomplete="new-password" :disabled="busy" @input="error = ''" />
+          </div>
+          <div class="form-actions">
+            <label class="reveal">
+              <input v-model="reveal" type="checkbox" :disabled="busy" />
+              <Icon :name="reveal ? 'eyeOff' : 'eye'" :size="15" />
+              {{ reveal ? '隐藏密码' : '显示密码' }}
+            </label>
+            <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+            <button type="submit" class="btn btn-primary submit" :disabled="busy || loading || !!loadError">
+              {{ busy ? '正在修改…' : '修改密码' }}
+            </button>
+          </div>
         </form>
       </div>
     </section>
 
-    <section v-if="account?.role === 'admin'" class="card management">
+    <section v-if="account?.role === 'admin'" class="card form-card">
       <div class="card-head"><h2 class="card-title">创建账号</h2></div>
       <div class="card-body">
-        <p class="explain">仅原始 user 管理员可停用其他管理员。</p>
-        <form class="password-form" novalidate @submit.prevent="createUser">
-          <label for="register-username">新账号</label>
-          <input id="register-username" v-model="createForm.username" class="field" autocomplete="off" :disabled="creating" @input="createError = ''" />
-          <label for="register-name">姓名</label>
-          <input id="register-name" v-model="createForm.real_name" class="field" autocomplete="off" maxlength="64" :disabled="creating" @input="createError = ''" />
-          <label for="register-role">账号权限</label>
-          <select id="register-role" v-model="createForm.role" class="field" :disabled="creating">
-            <option value="operator">常规运维人员</option>
-            <option value="admin">管理员</option>
-          </select>
-          <label for="register-password">初始密码</label>
-          <input id="register-password" v-model="createForm.password" class="field" type="password" autocomplete="new-password" :disabled="creating" @input="createError = ''" />
-          <p class="hint">8–72 字节。</p>
-          <label for="register-confirm">确认密码</label>
-          <input id="register-confirm" v-model="createForm.confirm" class="field" type="password" autocomplete="new-password" :disabled="creating" @input="createError = ''" />
-          <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
-          <button type="submit" class="btn btn-primary submit" :disabled="creating">{{ creating ? '正在创建…' : '创建账号' }}</button>
+        <p class="explain">设置新账号的登录信息与权限，创建后请单独交付登录信息。</p>
+        <form class="password-form create-form" novalidate @submit.prevent="createUser">
+          <div class="form-field">
+            <label for="register-username">新账号</label>
+            <input id="register-username" v-model="createForm.username" class="field" autocomplete="off" :disabled="creating" @input="createError = ''" />
+          </div>
+          <div class="form-field">
+            <label for="register-name">姓名</label>
+            <input id="register-name" v-model="createForm.real_name" class="field" autocomplete="off" maxlength="64" :disabled="creating" @input="createError = ''" />
+          </div>
+          <div class="form-field full-width">
+            <label for="register-role">账号权限</label>
+            <select id="register-role" v-model="createForm.role" class="field" :disabled="creating">
+              <option value="operator">常规运维人员</option>
+              <option value="admin">管理员</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="register-password">初始密码</label>
+            <input id="register-password" v-model="createForm.password" class="field" type="password" autocomplete="new-password" :disabled="creating" aria-describedby="register-password-rule" @input="createError = ''" />
+            <p id="register-password-rule" class="hint">8–72 字节。</p>
+          </div>
+          <div class="form-field">
+            <label for="register-confirm">确认密码</label>
+            <input id="register-confirm" v-model="createForm.confirm" class="field" type="password" autocomplete="new-password" :disabled="creating" @input="createError = ''" />
+          </div>
+          <div class="form-actions full-width">
+            <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
+            <button type="submit" class="btn btn-primary submit" :disabled="creating">{{ creating ? '正在创建…' : '创建账号' }}</button>
+          </div>
         </form>
       </div>
     </section>
@@ -219,6 +239,7 @@ onMounted(() => { void load() })
     <section v-if="account?.role === 'admin'" class="card management">
       <div class="card-head"><h2 class="card-title">账号管理</h2></div>
       <div class="card-body">
+        <p class="explain">仅原始 user 管理员可停用其他管理员。</p>
         <p v-if="usersLoading" class="state" role="status">正在读取账号…</p>
         <p v-if="usersError" class="form-error" role="alert">{{ usersError }}</p>
         <button v-if="usersError" type="button" class="btn btn-sm" @click="loadUsers">重试</button>
@@ -234,25 +255,46 @@ onMounted(() => { void load() })
 </template>
 
 <style scoped>
-.account-layout { display: grid; grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.2fr); align-items: start; gap: 18px; max-width: 920px; }
+.account-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; width: 100%; max-width: 720px; }
+.account-layout.is-admin { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1120px; }
+.account-layout > .card { min-width: 0; }
+.profile-card, .management { grid-column: 1 / -1; }
+.form-card, .form-card .card-body { display: flex; flex-direction: column; }
+.form-card .card-body { flex: 1; }
 .state { color: var(--ink-3); font-size: 12.5px; line-height: 1.6; }
 .state .btn { margin-top: 12px; }
-.account-facts { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px 12px; margin: 0; font-size: 12.5px; }
+.account-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; font-size: 12.5px; }
+.account-facts > div { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.account-facts > div + div { padding-left: 18px; border-left: 1px solid var(--line); }
 .account-facts dt { color: var(--ink-3); }
 .account-facts dd { margin: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .explain { margin: 0 0 17px; color: var(--ink-3); font-size: 12.5px; line-height: 1.6; }
-.password-form { display: grid; gap: 8px; max-width: 420px; }
-.password-form > label:not(.reveal) { color: var(--ink-2); font-size: 12px; font-weight: 600; margin-top: 6px; }
+.password-form { display: flex; flex-direction: column; gap: 16px; flex: 1; }
+.form-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.form-field > label { color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.create-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; grid-template-rows: auto auto auto 1fr; }
+.full-width { grid-column: 1 / -1; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.form-actions .form-error { flex-basis: 100%; }
 .password-form .field { width: 100%; min-width: 0; height: 38px; }
-.hint { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.hint { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
 .reveal { display: inline-flex; align-items: center; gap: 7px; width: fit-content; margin: 6px 0; color: var(--ink-2); font-size: 12px; cursor: pointer; }
 .reveal input { accent-color: var(--brand); }
 .form-error { margin: 0; padding: 9px 11px; border: 1px solid var(--err-line); border-radius: var(--r-md); background: var(--bad-soft); color: var(--bad-deep); font-size: 12px; }
-.submit { justify-self: start; min-width: 110px; }
-.management { grid-column: 1 / -1; }
+.submit { min-width: 110px; margin-left: auto; }
 .user-list { list-style: none; margin: 0; padding: 0; }
 .user-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .user-row span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; }
 .user-row small { color: var(--ink-3); font-size: 11.5px; }
-@media (max-width: 760px) { .account-layout { grid-template-columns: 1fr; } .password-form { max-width: none; } }
+.user-row .btn { flex-shrink: 0; }
+.user-row:last-child { border-bottom: 0; }
+@media (max-width: 900px) {
+  .account-layout.is-admin { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .account-facts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .account-facts > div { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }
+  .account-facts > div + div { padding-left: 0; border-left: 0; }
+  .create-form { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+}
 </style>

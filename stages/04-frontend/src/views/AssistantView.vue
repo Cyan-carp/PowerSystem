@@ -22,7 +22,7 @@ import { useAssistantAttachments } from '../lib/useAssistantAttachments'
 import { cancelRun, consumeRun, createRun, getRun, isTerminalStatus, RunHttpError } from '../lib/agent-runs'
 import type { RunConnectionState, RunInput, RunSnapshot } from '../lib/agent-runs'
 import { currentUser } from '../lib/auth'
-import { across, clock } from '../lib/format'
+import { clock, sessionUpdated } from '../lib/format'
 import { renderAnswer } from '../lib/task-labels'
 import { askConfirm, toast } from '../lib/toast'
 
@@ -661,7 +661,7 @@ onBeforeUnmount(() => {
             <button class="session-open" :disabled="sessionWriting" :title="item.title || '未命名会话'" @click="openSession(item)">
               <span class="session-main">
                 <span class="session-title">{{ item.title || '未命名会话' }}</span>
-                <span class="session-meta num">{{ across(item.updated_at) }}更新</span>
+                <span class="session-meta num">{{ sessionUpdated(item.updated_at) }}</span>
               </span>
             </button>
             <div class="session-actions">

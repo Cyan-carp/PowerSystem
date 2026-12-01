@@ -57,9 +57,7 @@ class Engine:
             prompt = v4.prompt(self.tools.schemas)
             if comparison:
                 prompt += '\n本轮比较此前两次任务的当时记录，请分别用 get_ops_task 读取这两个本人任务ID后比较，不创建新任务或只读取最近一个：'+json.dumps(comparison)
-            result['capability_catalog'] = {'registered_tools':[s['function']['name'] for s in self.tools.schemas],
-                'delegated_read_tools':['get_energy_report'],
-                'unavailable':(['artifact_export'] if 'business_report' not in [s['function']['name'] for s in self.tools.schemas] else [])+['scheduled_tasks']+([] if 'business_action' in [s['function']['name'] for s in self.tools.schemas] else ['business_write'])}
+            result['capability_catalog'] = v4.capability_catalog(self.tools.schemas)
             result['conversation_context'] = {'version': 'v4-s02', 'intent': v4.intent(question),
                 'objective': question, 'historical_tasks': [task for turn in previous for task in v4.task_context(turn)][-10:]}
         prefix = [{"role": "system", "content": prompt + "\n当前时间：" + (runtime.row['created_at'].isoformat() if runtime else datetime.now(timezone.utc).isoformat())}, *history]

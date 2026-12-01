@@ -30,7 +30,7 @@ const href = computed(() => icp.value?.href || 'https://beian.miit.gov.cn/')
   <section class="card">
     <div class="card-head"><h3 class="card-title">这个平台做什么</h3></div>
     <div class="card-body about-body">
-      <p>把场站遥测、设备台账、告警处置、故障预测与模型质量放在同一处：值班看总览与告警，工程师查设备与曲线，管理员盯模型与报表。</p>
+      <p>把场站遥测、设备列表、告警处置、故障预测与模型质量放在同一处：值班看总览与告警，工程师查设备与曲线，管理员盯模型与报表。</p>
     </div>
   </section>
 

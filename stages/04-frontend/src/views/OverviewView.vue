@@ -316,7 +316,7 @@ const exportCsv = () => {
         <div class="card-head">
           <span class="card-title">场站对比</span>
           <div class="card-tools">
-            <CardMenu :payload="stations" filename="station-overview" to="/devices" to-label="查看设备台账">
+            <CardMenu :payload="stations" filename="station-overview" to="/devices" to-label="查看设备列表">
               <button class="card-menu-item" @click="loadAll">重新载入</button>
             </CardMenu>
           </div>
@@ -408,7 +408,7 @@ const exportCsv = () => {
       <section class="card">
         <div class="side-head">
           <h2>设备状态</h2>
-          <CardMenu :payload="summary" filename="device-summary" to="/devices" to-label="查看设备台账" />
+          <CardMenu :payload="summary" filename="device-summary" to="/devices" to-label="查看设备列表" />
         </div>
         <div v-if="summary" class="donuts">
           <DonutGauge

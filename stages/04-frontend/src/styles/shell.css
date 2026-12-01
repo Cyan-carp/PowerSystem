@@ -757,6 +757,24 @@ html[data-density='compact'] .page-inner {
   background: var(--brand-soft);
 }
 
+.select-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--r-pill);
+  color: var(--on-solid);
+  background: var(--card);
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.select-mark.is-on {
+  background: var(--brand);
+  border-color: var(--brand);
+  transform: scale(1.04);
+}
+@media (prefers-reduced-motion: reduce) { .select-mark { transition: none; } }
+
 .table tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -1283,7 +1301,7 @@ html[data-density='compact'] .page-inner {
     gap: 6px;
   }
 
-  /* 顶栏搜索在手机上隐藏：设备台账页自带搜索框，重复入口不如把宽度还给数据 */
+  /* 顶栏搜索在手机上隐藏：设备列表页自带搜索框，重复入口不如把宽度还给数据 */
   .tb-search {
     display: none;
   }

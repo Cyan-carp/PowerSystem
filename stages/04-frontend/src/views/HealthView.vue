@@ -453,7 +453,7 @@ watch(
 
     <template #footer>
       <RouterLink class="btn" :to="{ path: '/devices', query: { q: selected.device_code } }">
-        在设备台账中查看<Icon name="chevronRight" :size="14" />
+        在设备列表中查看<Icon name="chevronRight" :size="14" />
       </RouterLink>
       <RouterLink class="btn btn-primary" :to="{ path: '/predictions', query: { q: selected.device_code } }">
         看故障预测<Icon name="arrowRight" :size="14" />

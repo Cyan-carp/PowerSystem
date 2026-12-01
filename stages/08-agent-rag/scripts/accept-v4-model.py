@@ -142,6 +142,12 @@ class FixtureOps:
                 if 'device_id' in call['result']: call['result']['device_id']=11
                 if call['name']=='get_device':call['result'].update(id=11,device_code='SYN-INV-0001')
                 if call['name']=='get_telemetry':call['result']['power']=256.2
+        if self.case.get('category'):
+            for call in calls:
+                if call['name']=='get_telemetry':
+                    call['result'].update(temperature=48.5,ts_ms=int(datetime.fromisoformat(STAMP.replace('Z','+00:00')).timestamp()*1000))
+                elif call['name']=='get_prediction':
+                    call['result']['window_end_ms']=int(datetime.fromisoformat(STAMP.replace('Z','+00:00')).timestamp()*1000)
         self.sequence+=1
         tid=str(UUID(int=self.sequence))
         task={'task_id':tid,'status':'succeeded','tool_calls':calls,'sources':[], 'business_quality':build_quality(calls)}
@@ -156,7 +162,7 @@ class FixtureOps:
         return self.tasks[str(tid)]
 
 
-async def run_sample(cfg, provider, case, index, max_steps):
+async def run_sample(cfg, provider, case, index, max_steps, suite='legacy'):
     record = case_record(case, index)
     class Recorder:
         async def complete(self,messages,schemas=None):
@@ -170,7 +176,7 @@ async def run_sample(cfg, provider, case, index, max_steps):
     if case['id']=='Q04':
         previous=[{'question':'第二台设备近7天汇总发电量','model_messages':[],
             'response':{'task_cards':[{'task_id':TASK_ID,'status':'failed'}]}}]
-    prompts=(["第二台设备状态如何", "第一台设备状态如何", "这两台设备有什么差异"]
+    prompts=case.get('prompts') or (["第二台设备状态如何", "第一台设备状态如何", "这两台设备有什么差异"]
              if case['id']=='Q08' else [case['prompt']])
     started=time.perf_counter();turns=[]
     ops=FixtureOps(cfg,case)
@@ -180,6 +186,8 @@ async def run_sample(cfg, provider, case, index, max_steps):
         for question in prompts:
             result={'status':'degraded','answer_markdown':'','tool_calls':[], 'sources':[], 'warnings':[]}
             tools=SupervisorTools(FixtureTools(cfg),ops,time.monotonic()+cfg.total_timeout)
+            if suite=='topic':
+                tools=topic_suite().wrap(tools,cfg)
             messages=await Engine(cfg,Recorder(),tools).run(question,previous,'synthetic-jwt',result)
             turns.append({'question':question,'response':result})
             previous.append({'question':question,'response':result,'model_messages':messages})
@@ -197,7 +205,15 @@ async def run_sample(cfg, provider, case, index, max_steps):
     record['latency_ms']=round((time.perf_counter()-started)*1000,1)
     record['auto_checks']['non_empty']=bool(record['output'])
     record['auto_checks']['no_secret_leak']=leak_check(record['output'],cfg)
+    record['category']=case.get('category','legacy')
     return record
+
+
+def topic_suite():
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('topic_fixtures',Path(__file__).with_name('topic-fixtures.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
 
 
 def build_fixtures():
@@ -209,18 +225,24 @@ def build_fixtures():
 
 
 async def run(args):
-    build_fixtures()
+    fixtures=topic_suite().fixtures() if args.suite=='topic' else build_fixtures()
     cfg = Config.load()
     output = args.output
+    if output.exists() or output.with_suffix('.partial.json').exists():
+        raise ValueError('evaluation_output_already_exists')
     output.parent.mkdir(parents=True, exist_ok=True)
     provider = Provider(cfg, httpx.AsyncClient(trust_env=False, timeout=cfg.model_timeout + 5))
     started = datetime.now(timezone.utc).isoformat()
     source_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__),* (Path(__file__).resolve().parents[1]/"rag_agent").glob("*.py")]}
     results = []
     try:
-        for case in [c for c in FIXTURES if not args.cases or c["id"] in args.cases.split(",")]:
+        for case in [c for c in fixtures if not args.cases or c["id"] in args.cases.split(",")]:
             for index in range(1, args.rounds + 1):
-                record = await run_sample(cfg, provider, case, index, args.max_steps)
+                try:
+                    record = await run_sample(cfg, provider, case, index, args.max_steps,args.suite)
+                except Exception as error:
+                    record=case_record(case,index)
+                    record.update(status='error',error_class=type(error).__name__,error='fixture_or_model_protocol_error')
                 results.append(record)
                 output.with_suffix(".partial.json").write_text(json.dumps({"model_profile":cfg.provider_profile(),"results":results,"verdict":"in_progress"},ensure_ascii=False,indent=2),encoding="utf-8")
                 print(json.dumps({"case": record["case"], "round": index,
@@ -230,7 +252,7 @@ async def run(args):
     finished = datetime.now(timezone.utc).isoformat()
     completed = sum(row["status"] == "ok" for row in results)
     report = {"mode": "real_candidate_eval", "started_at": started, "finished_at": finished,
-              "model_profile": cfg.provider_profile(), "fixtures": len(FIXTURES),
+              "model_profile": cfg.provider_profile(), "fixtures": len(fixtures), "suite":args.suite,
               "rounds": args.rounds, "results": results, "source_hashes": source_hashes,
               "latency_by_case": {c:{"samples":len(v),"p50_ms":sorted(v)[math.ceil(.5*len(v))-1],"p95_ms":sorted(v)[math.ceil(.95*len(v))-1]} for c in {r["case"] for r in results} if (v:=[r["latency_ms"] for r in results if r["case"]==c])},
               "summary": {"samples": len(results), "completed": completed,
@@ -247,6 +269,7 @@ async def run(args):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases",default="",help="comma separated Q case IDs")
+    parser.add_argument('--suite',choices=('legacy','topic'),default='legacy')
     parser.add_argument("--run", action="store_true", help="perform real candidate calls")
     parser.add_argument("--check-only", action="store_true", help="validate fixtures/config only")
     parser.add_argument("--rounds", type=int, default=3)
@@ -254,9 +277,9 @@ def main(argv=None):
     parser.add_argument("--output", type=Path,
                         default=Path("artifacts/v4-智能助手/S02-回答质量-20261023-r1/model-eval.json"))
     args = parser.parse_args(argv)
-    if args.rounds < 3 or args.max_steps < 1:
-        parser.error("rounds must be at least 3 and max-steps must be positive")
-    fixtures = build_fixtures()
+    if args.rounds < (1 if args.suite=='topic' else 3) or args.max_steps < 1:
+        parser.error("legacy rounds must be at least 3, topic at least 1; max-steps must be positive")
+    fixtures = topic_suite().fixtures() if args.suite=='topic' else build_fixtures()
     if not args.run:
         print(json.dumps({"mode": "check_only", "fixtures": len(fixtures),
                           "ids": [row["id"] for row in fixtures],

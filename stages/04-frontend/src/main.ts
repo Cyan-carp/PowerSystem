@@ -26,7 +26,7 @@ const router = createRouter({
     },
     { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { label: '场站总览' } },
     { path: '/alarms', name: 'alarms', component: () => import('./views/AlarmsView.vue'), meta: { label: '告警中心' } },
-    { path: '/devices', name: 'devices', component: () => import('./views/DevicesView.vue'), meta: { label: '设备台账' } },
+    { path: '/devices', name: 'devices', component: () => import('./views/DevicesView.vue'), meta: { label: '设备列表' } },
     { path: '/devices/:id', name: 'device-detail', component: () => import('./views/DeviceDetailView.vue'), meta: { label: '设备详情' } },
     { path: '/health', name: 'health', component: () => import('./views/HealthView.vue'), meta: { label: '健康排行' } },
     { path: '/predictions', name: 'predictions', component: () => import('./views/PredictionsView.vue'), meta: { label: '故障预测' } },

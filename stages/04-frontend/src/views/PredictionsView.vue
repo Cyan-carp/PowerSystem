@@ -30,7 +30,7 @@ const sourceLabel = (source: string | null) => {
   return source
 }
 
-/** 概率与阈值的差，单位 pt（百分点）；负数表示低于阈值 */
+/** 概率与阈值的差，单位为百分点；保留实际阈值，不先取整。 */
 const thresholdGap = (probability: number | null, threshold: number | null) =>
   probability == null || threshold == null ? null : (probability - threshold) * 100
 
@@ -38,7 +38,8 @@ const thresholdGap = (probability: number | null, threshold: number | null) =>
 const gapText = (probability: number | null, threshold: number | null) => {
   const gap = thresholdGap(probability, threshold)
   if (gap == null) return ''
-  return `${gap >= 0 ? '+' : '−'}${n(Math.abs(gap), 1)} pt`
+  if (gap === 0) return '达到风险阈值'
+  return `${gap > 0 ? '高于' : '低于'}阈值 ${n(Math.abs(gap), 1)} 个百分点`
 }
 
 /** 表格里的概率条：概率缺失时按 0 画，文字显示「—」，不把 null 当 0 展示 */
@@ -66,6 +67,9 @@ const page = ref(1)
 const pageSize = 8
 const selected = ref<PredictionRow | null>(null)
 const detail = ref<Prediction | null>(null)
+const detailLoading = ref(false)
+const detailError = ref('')
+let detailRequest = 0
 
 const load = async () => {
   loading.value = true
@@ -197,13 +201,23 @@ const isStale = computed(() => rows.value.some((row) => row.stale))
 /** 列表接口只给概率与阈值；特征贡献在详情接口里，打开抽屉时补一次 */
 const loadDetail = async (deviceId: number) => {
   const current = selected.value
+  const request = ++detailRequest
   detail.value = null
+  detailLoading.value = true
+  detailError.value = ''
   try {
     const fetched = await api.prediction(deviceId)
-    if (selected.value === current && current?.window_end_ms === fetched.window_end_ms &&
-        (!current.prediction_id || current.prediction_id === fetched.prediction_id)) detail.value = fetched
+    if (request !== detailRequest || selected.value !== current) return
+    if (current?.window_end_ms === fetched.window_end_ms &&
+        (!current.prediction_id || current.prediction_id === fetched.prediction_id)) {
+      detail.value = fetched
+    } else {
+      detailError.value = '预测窗口已更新，请刷新预测清单后查看。'
+    }
   } catch {
-    /* 详情失败就只显示列表已有信息，不影响抽屉打开 */
+    if (request === detailRequest && selected.value === current) detailError.value = '特征贡献暂时无法读取，请重试。'
+  } finally {
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
@@ -401,7 +415,7 @@ watch(
     :sub="`${selected.device_code} · ${stationName.get(selected.station_code) || selected.station_code}${selected.group_name ? ' · ' + selected.group_name : ''}`"
     @close="closeDrawer"
   >
-    <!-- 概率是这张抽屉唯一要回答的问题，占最大的一格 -->
+    <!-- 风险摘要与元信息直接排版，避免嵌套卡片分割阅读。 -->
     <section
       class="pred-hero"
       :class="{ 'is-high': selected.risk_level === 'high' && !selected.stale, 'is-stale': selected.stale }"
@@ -414,9 +428,9 @@ watch(
       </div>
       <b class="pred-hero-value num">{{ selected.probability == null ? '—' : pct(selected.probability * 100, 1) }}</b>
       <p class="pred-hero-note">
-        阈值 {{ selected.threshold == null ? '—' : pct(selected.threshold * 100, 0) }}
+        风险阈值 <b class="num">{{ selected.threshold == null ? '—' : pct(selected.threshold * 100, 1) }}</b>
         <template v-if="gapText(selected.probability, selected.threshold)">
-          · 距阈值 <b class="num">{{ gapText(selected.probability, selected.threshold) }}</b>
+          <span>{{ gapText(selected.probability, selected.threshold) }}</span>
         </template>
       </p>
     </section>
@@ -426,50 +440,46 @@ watch(
       <span>预测已超过 15 分钟，不作为当前风险判断依据。</span>
     </div>
 
-    <section class="pred-meta">
-      <div class="pred-meta-cell">
-        <span>预测窗口</span>
-        <b class="num">{{ selected.window_end_ms ? stamp(new Date(selected.window_end_ms).toISOString()) : '—' }}</b>
+    <dl class="pred-meta">
+      <div>
+        <dt>窗口结束时间</dt>
+        <dd class="num">{{ selected.window_end_ms ? stamp(new Date(selected.window_end_ms).toISOString()) : '—' }}</dd>
       </div>
-      <div class="pred-meta-cell">
-        <span>风险阈值</span>
-        <b class="num">{{ selected.threshold == null ? '—' : pct(selected.threshold * 100, 0) }}</b>
+      <div>
+        <dt>模型版本</dt>
+        <dd class="num" :title="selected.model_version || undefined" :data-version-full="selected.model_version || undefined">{{ shortVersion(selected.model_version) }}</dd>
       </div>
-      <div class="pred-meta-cell">
-        <span>模型版本</span>
-        <b class="num" :title="selected.model_version || undefined" :data-version-full="selected.model_version || undefined">{{ shortVersion(selected.model_version) }}</b>
+      <div>
+        <dt>模型来源</dt>
+        <dd>{{ sourceLabel(selected.source) }}</dd>
       </div>
-      <div class="pred-meta-cell">
-        <span>模型来源</span>
-        <b>{{ sourceLabel(selected.source) }}</b>
-      </div>
-    </section>
+    </dl>
 
     <section class="pred-factors">
       <h3 class="pred-factors-title">主要特征贡献</h3>
+      <p class="pred-factors-caption">按贡献绝对值排序 · 正值推高评分，负值拉低评分</p>
       <table v-if="detail?.top_factors?.length" class="table pred-table">
         <colgroup>
-          <col style="width: 46%" />
-          <col style="width: 20%" />
-          <col style="width: 14%" />
-          <col style="width: 20%" />
+          <col style="width: 39%" />
+          <col style="width: 22%" />
+          <col style="width: 17%" />
+          <col style="width: 22%" />
         </colgroup>
         <thead>
           <tr>
             <th>影响因素</th>
             <th class="r">特征值</th>
-            <th class="r">单位</th>
+            <th class="factor-unit">单位</th>
             <th class="r">模型贡献</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, index) in (detail?.top_factors ?? [])" :key="item.feature">
-            <td>
-              <span class="factor-idx num">{{ String(index + 1).padStart(2, '0') }}</span>
+          <tr v-for="item in (detail?.top_factors ?? [])" :key="item.feature">
+            <td class="factor-name" :title="item.feature">
               {{ FEATURE_CN[item.feature] || item.feature }}
             </td>
             <td class="r num">{{ n(item.value, 2) }}</td>
-            <td class="r muted">{{ FEATURE_UNIT[item.feature] || '' }}</td>
+            <td class="factor-unit muted">{{ FEATURE_UNIT[item.feature] || '—' }}</td>
             <td
               class="r num"
               :class="item.contribution > 0 ? 'is-up' : item.contribution < 0 ? 'is-down' : 'muted'"
@@ -479,14 +489,18 @@ watch(
           </tr>
         </tbody>
       </table>
-      <p v-else class="empty">{{ detail ? '暂无可展示的特征贡献。' : '正在读取特征贡献…' }}</p>
+      <p v-else-if="detailLoading" class="empty" role="status">正在读取特征贡献…</p>
+      <div v-else-if="detailError" class="factor-error" role="alert">
+        <p>{{ detailError }}</p>
+        <button type="button" class="btn btn-sm" @click="loadDetail(selected.device_id)">重试</button>
+      </div>
+      <p v-else class="empty">暂无可展示的特征贡献。</p>
     </section>
 
-    <div class="panel-note">
-      贡献为正表示推高模型风险评分，为负表示拉低评分；不是概率，也不等同于实际故障原因。
-      概率来自固定窗口内的特征打分，阈值由规则版本控制。高风险只表示「建议优先核查」，
-      不构成停机或更换建议；确认故障仍需现场检查与遥测复核。
-    </div>
+    <p class="pred-explanation">
+      特征值按模型对应窗口统计，温度残差为功率校正后的温度指标。
+      贡献值不是概率，也不代表故障原因；高风险建议优先核查，仍需结合遥测与现场检查。
+    </p>
 
     <PredictionReview v-if="selected.prediction_id" :prediction-id="selected.prediction_id" />
 
@@ -714,22 +728,13 @@ watch(
   color: var(--warn-deep);
 }
 
-/* 详情抽屉：概率是这张抽屉唯一的答案，占最大一格；元信息 2×2；特征贡献表 */
+/* 详情抽屉：一个风险摘要、紧凑元信息与定宽贡献表。 */
 .pred-hero {
-  padding: 15px 17px 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--card-soft);
-}
-
-.pred-hero.is-high {
-  border-color: var(--bad-line);
-  background: var(--bad-soft);
+  padding: 2px 0 18px;
 }
 
 .pred-hero.is-stale {
-  border-style: dashed;
-  background: var(--card-soft);
+  border-bottom: 1px dashed var(--line-strong);
 }
 
 .pred-hero-head {
@@ -740,7 +745,7 @@ watch(
 }
 
 .pred-hero-label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--ink-3);
 }
 
@@ -765,8 +770,8 @@ watch(
 
 .pred-hero-value {
   display: block;
-  margin-top: 4px;
-  font-size: 46px;
+  margin-top: 12px;
+  font-size: 44px;
   line-height: 1.05;
   font-weight: 700;
   letter-spacing: -1.6px;
@@ -779,9 +784,18 @@ watch(
 }
 
 .pred-hero-note {
-  margin: 6px 0 0;
-  font-size: 11.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--ink-3);
+}
+
+.pred-hero-note > span {
+  margin-left: auto;
 }
 
 .pred-hero-note b {
@@ -804,40 +818,42 @@ watch(
 
 .pred-meta {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 12px;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
-.pred-meta-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--card-soft);
+.pred-meta > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  line-height: 1.5;
 }
 
-.pred-meta-cell span {
-  font-size: 11px;
+.pred-meta dt {
+  font-size: 12px;
   color: var(--ink-3);
 }
 
-.pred-meta-cell b {
+.pred-meta dd {
+  margin: 0;
+  text-align: right;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .pred-factors {
-  margin-top: 18px;
+  margin-top: 24px;
 }
 
 .pred-factors-title {
-  margin: 0 0 8px;
-  font-size: 12.5px;
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -848,11 +864,60 @@ watch(
   width: 100%;
 }
 
-.factor-idx {
-  display: inline-block;
-  width: 22px;
-  font-size: 10.5px;
-  color: var(--ink-4);
+.pred-factors-caption {
+  margin: 6px 0 14px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.pred-table thead th,
+.pred-table tbody td {
+  padding: 12px 8px;
+  line-height: 1.5;
+}
+
+.pred-table thead th:first-child,
+.pred-table tbody td:first-child {
+  padding-left: 10px;
+}
+
+.pred-table thead th:last-child,
+.pred-table tbody td:last-child {
+  padding-right: 10px;
+}
+
+.pred-table .factor-name {
+  overflow-wrap: anywhere;
+}
+
+.pred-table .r {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.pred-table .factor-unit {
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.pred-explanation {
+  margin: 14px 0 20px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+
+.factor-error {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px 0;
+  color: var(--ink-3);
+  font-size: 12px;
 }
 
 .pred-table .is-up {
@@ -863,6 +928,14 @@ watch(
 .pred-table .is-down {
   color: var(--brand);
   font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .pred-hero-note > span { flex-basis: 100%; margin-left: 0; }
+  .pred-table thead th, .pred-table tbody td { padding: 11px 4px; font-size: 12px; }
+  .pred-table thead th:first-child, .pred-table tbody td:first-child { padding-left: 0; }
+  .pred-table thead th:last-child, .pred-table tbody td:last-child { padding-right: 0; }
+  .pred-table .factor-unit { font-size: 10.5px; }
 }
 
 @media (max-width: 1240px) {

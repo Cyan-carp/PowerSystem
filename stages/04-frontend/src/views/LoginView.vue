@@ -13,13 +13,22 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { ApiError, api } from '../lib/api'
-import { lastUsername, saveSession } from '../lib/auth'
+import { saveSession } from '../lib/auth'
 import { toast } from '../lib/toast'
 
 const route = useRoute()
 const router = useRouter()
 
-const form = reactive({ username: lastUsername(), password: '' })
+/**
+ * 演示预填：面试/评审期打开登录页即带好账号密码，点一次「登录」直接进控制台。
+ * 口令由本机 .env.local 的 VITE_DEMO_PASSWORD 注入，不写入 Git；未配置时密码为空。
+ * 注意口径：构建时注入的默认值仍会随产物公开，任何访问者都能读到；账号为 admin 角色。
+ * 演示结束必须删除本常量、把 password 复位为 ''、重新发布，不要长期留在生产。
+ */
+const DEMO_ACCOUNT = { username: 'user', password: import.meta.env.VITE_DEMO_PASSWORD || '' }
+
+/** 不使用 lastUsername()：预填必须确定，避免本机历史账号与固定密码错配导致“点了登不上” */
+const form = reactive({ username: DEMO_ACCOUNT.username, password: DEMO_ACCOUNT.password })
 const busy = ref(false)
 const error = ref('')
 const reveal = ref(false)

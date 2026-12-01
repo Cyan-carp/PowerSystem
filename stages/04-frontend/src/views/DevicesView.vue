@@ -7,7 +7,7 @@ import StatusChip from '../components/StatusChip.vue'
 import { api } from '../lib/api'
 import type { Device, HealthRow } from '../lib/api'
 import { deviceIndex } from '../lib/data'
-import { HEALTH_STATE_CN, n, pct, toneOf } from '../lib/format'
+import { HEALTH_STATE_CN, n, pct, stamp, toneOf } from '../lib/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,7 +25,7 @@ const STATE_LABEL: Record<string, string> = {
 }
 const stateFilter = ref<(typeof stateOptions)[number]>('all')
 const keyword = ref('')
-const sortBy = ref<'health-asc' | 'health-desc' | 'code'>('health-asc')
+const sortBy = ref<'recent-desc' | 'recent-asc' | 'code'>('recent-desc')
 const page = ref(1)
 const pageSize = 8
 
@@ -54,13 +54,14 @@ const stateOf = (row: HealthRow | null) => (row ? HEALTH_STATE_CN[row.state] || 
 
 const toneOfStatus = (row: HealthRow | null) => toneOf(row?.state || 'unknown')
 
-/** 进度条只用三档：正常 / 中性 / 异常，避免整张表都是警示橙。 */
-const meterTone = (score: number | null | undefined) => {
-  if (score == null) return ''
-  if (score >= 88) return 't-ok'
-  if (score >= 72) return ''
-  return 't-bad'
+/** 无接收记录排在最后；其余按实际接收时刻排序。 */
+const receivedMs = (row: HealthRow | null) => {
+  const value = row?.received_at ? Date.parse(row.received_at) : NaN
+  return Number.isFinite(value) ? value : null
 }
+
+const receivedText = (row: HealthRow | null) =>
+  receivedMs(row) == null ? '—' : stamp(row?.received_at)
 
 const rows = computed(() => {
   const key = keyword.value.trim().toLowerCase()
@@ -75,9 +76,10 @@ const rows = computed(() => {
     })
     .sort((a, b) => {
       if (sortBy.value === 'code') return a.device.device_code.localeCompare(b.device.device_code)
-      const sa = a.health?.score ?? 999
-      const sb = b.health?.score ?? 999
-      return sortBy.value === 'health-asc' ? sa - sb : sb - sa
+      const sa = receivedMs(a.health)
+      const sb = receivedMs(b.health)
+      if (sa == null || sb == null) return sa == null && sb == null ? a.device.device_code.localeCompare(b.device.device_code) : sa == null ? 1 : -1
+      return (sortBy.value === 'recent-asc' ? sa - sb : sb - sa) || a.device.device_code.localeCompare(b.device.device_code)
     })
 })
 
@@ -91,14 +93,12 @@ watch([station, stateFilter, keyword, sortBy], () => {
 /* ---------------- 概览条 ---------------- */
 
 const strip = computed(() => {
-  const scores = Array.from(healthIndex.value.values())
-    .map((row) => row.score)
-    .filter((score): score is number => score != null)
-  const avg = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0
-  const rows = Array.from(healthIndex.value.values())
-  const online = rows.filter((row) => row.state === 'online').length
-  const fault = rows.filter((row) => row.state === 'fault').length
+  const rows = devices.value.map((device) => healthIndex.value.get(device.id))
+  const online = rows.filter((row) => row?.state === 'online').length
+  const offline = rows.filter((row) => row?.state === 'offline').length
+  const fault = rows.filter((row) => row?.state === 'fault').length
   const total = devices.value.length
+  const unknown = total - online - offline - fault
   return [
     { key: 'total', label: '在册设备', value: n(total), note: `${stationOptions.value.length - 1} 个场站`, color: 'var(--brand)' },
     {
@@ -108,8 +108,8 @@ const strip = computed(() => {
       note: total ? `占在册 ${pct((online / total) * 100, 1)}` : '—',
       color: 'var(--ok)',
     },
-    { key: 'offline', label: '离线 / 故障', value: n(total - online), note: fault ? `其中故障 ${fault} 台` : '', color: 'var(--warn)' },
-    { key: 'health', label: '平均健康分', value: avg ? avg.toFixed(1) : '—', note: `${scores.length} 台有效`, color: 'var(--brand)' },
+    { key: 'offline', label: '离线', value: n(offline), note: unknown ? `另有 ${unknown} 台状态未知` : '', color: 'var(--warn)' },
+    { key: 'fault', label: '故障', value: n(fault), note: '当前设备状态', color: 'var(--bad)' },
   ]
 })
 
@@ -137,9 +137,6 @@ watch(() => route.query.q, (value) => {
   page.value = 1
 })
 
-function scoreWidth(score: number | null | undefined) {
-  return `${score == null ? 0 : Math.max(3, score)}%`
-}
 </script>
 
 <template>
@@ -171,8 +168,8 @@ function scoreWidth(score: number | null | undefined) {
           <input v-model="keyword" type="text" placeholder="编码 / 名称 / 厂商" />
         </label>
         <select v-model="sortBy" class="select" aria-label="排序方式">
-          <option value="health-asc">健康分从低到高</option>
-          <option value="health-desc">健康分从高到低</option>
+          <option value="recent-desc">最近接收：新到旧</option>
+          <option value="recent-asc">最近接收：旧到新</option>
           <option value="code">按设备编码</option>
         </select>
       </div>
@@ -201,7 +198,7 @@ function scoreWidth(score: number | null | undefined) {
       </div>
     </div>
 
-    <div v-if="loading" class="loading">读取设备台账…</div>
+    <div v-if="loading" class="loading">读取设备列表…</div>
     <div v-else class="table-wrap">
       <table class="table device-table">
         <colgroup>
@@ -218,7 +215,7 @@ function scoreWidth(score: number | null | undefined) {
             <th>设备</th>
             <th>场站</th>
             <th>组</th>
-            <th>健康分</th>
+            <th>最近接收</th>
             <th>状态</th>
             <th>厂商</th>
             <th></th>
@@ -234,7 +231,7 @@ function scoreWidth(score: number | null | undefined) {
           >
             <td>
               <div class="cell-main">
-                <!-- 图标只表达设备类型，健康分级交给进度条与状态胶囊 -->
+                <!-- 图标只表达设备类型，运行状态由状态胶囊标明。 -->
                 <span class="cell-icon">
                   <Icon name="sun" :size="15" />
                 </span>
@@ -246,14 +243,7 @@ function scoreWidth(score: number | null | undefined) {
             </td>
             <td class="muted tight">{{ row.device.station_code }}</td>
             <td class="muted tight">{{ row.device.group_name }}</td>
-            <td>
-              <div class="meter-row">
-                <span class="meter" :class="meterTone(row.health?.score)">
-                  <i :style="{ width: scoreWidth(row.health?.score) }"></i>
-                </span>
-                <span class="num">{{ row.health?.score == null ? '—' : n(row.health.score, 0) }}</span>
-              </div>
-            </td>
+            <td class="num received-at">{{ receivedText(row.health) }}</td>
             <td>
               <StatusChip :tone="toneOfStatus(row.health)" :label="stateOf(row.health)" />
             </td>
@@ -349,6 +339,8 @@ function scoreWidth(score: number | null | undefined) {
   color: var(--ink-4);
   text-align: right;
 }
+
+.device-table .received-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .device-table tbody tr:hover .arrow {
   color: var(--brand);
