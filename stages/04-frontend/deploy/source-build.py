@@ -230,6 +230,21 @@ def verify_receipt(image, service, store, image_metadata):
             'revision': info['revision'], 'receipt_sha256': sha(receipt_path.read_bytes())}
 
 
+def artifact_revision(image):
+    payload = subprocess.check_output(['docker', 'run', '--rm', '--entrypoint', 'cat', image,
+                                       '/usr/share/nginx/html/version.json'])
+    return json.loads(payload.decode('utf-8'))['revision']
+
+
+def require_artifact_revision(image, revision):
+    """The image must be able to name its own commit, not only carry a label."""
+    try:
+        found = artifact_revision(image)
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        raise SourceError('source_artifact_revision_missing') from None
+    require(found == revision, 'source_artifact_revision_mismatch:' + str(found))
+
+
 def build(source, service, tag, store):
     info = verify(source)
     require(service in SERVICES, 'source_service_unknown')
@@ -244,6 +259,9 @@ def build(source, service, tag, store):
     args = ['docker', 'build', '--tag', tag, '--file', recipe]
     if service == 'gateway':
         args += ['--build-arg', 'APP=gateway']
+    if service == 'frontend':
+        # 前端把提交号写进 dist/version.json；不传就是 unknown，下面会因不一致拒绝。
+        args += ['--build-arg', 'VITE_BUILD_REVISION=' + info['revision']]
     for key, value in labels_for(info, service).items():
         args += ['--label', key+'='+value]
     result = subprocess.run(args+['-'], input=data, stdout=sys.stderr, stderr=sys.stderr)
@@ -253,6 +271,8 @@ def build(source, service, tag, store):
     require(bool(IMAGE_ID.fullmatch(image_id)) and
             all((image['Config'].get('Labels') or {}).get(k) == v
                 for k, v in labels_for(info, service).items()), 'source_built_labels_mismatch')
+    if service == 'frontend':
+        require_artifact_revision(image_id, info['revision'])
     receipt = {'format': 1, 'image': image_id, 'service': service,
                'source_sha256': info['sha256'], 'revision': info['revision'],
                'built_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}

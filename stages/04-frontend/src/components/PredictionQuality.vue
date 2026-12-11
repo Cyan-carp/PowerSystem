@@ -275,6 +275,13 @@ watch(days, loadCore)
 /** 比例一律转百分比；null 是「算不出来」，显示「—」*/
 const ratioOf = (value: number | null | undefined) => (value == null ? '—' : pct(value * 100, 1))
 
+/** 计数值（次 / 分）先按 1 位小数取整，整数不再补 .0：12.0 次会读成多出来的精度 */
+const countOf = (value: number | null | undefined) => {
+  if (value == null || Number.isNaN(value)) return '—'
+  const rounded = Math.round(value * 10) / 10
+  return n(rounded, Number.isInteger(rounded) ? 0 : 1)
+}
+
 /** 窗口口径漏报率 = 1 − 召回率，只在口径说明里作参考 */
 const missRate = computed(() => {
   const recall = summary.value?.recall
@@ -474,8 +481,8 @@ const levelHint = (value: string) => LEVEL_HINT[value] || value
       </div>
       <dl class="metrics">
         <div><dt>窗口准确率</dt><dd>{{ ratioOf(summary?.accuracy) }}</dd></div>
-        <div><dt>中位提前量 · 近 1 天</dt><dd>{{ operations?.lead_samples ? n(operations.lead_minutes_p50, 1) + ' 分' : '—' }}</dd></div>
-        <div><dt>每台误报 · 近 1 天</dt><dd>{{ operations?.devices ? n(operations.false_alarms_per_device_day, 1) + ' 次' : '—' }}</dd></div>
+        <div><dt>中位提前量 · 近 1 天</dt><dd>{{ operations?.lead_samples ? countOf(operations.lead_minutes_p50) : '—' }}<small v-if="operations?.lead_samples"> 分</small></dd></div>
+        <div><dt>每台误报 · 近 1 天</dt><dd>{{ operations?.devices ? countOf(operations.false_alarms_per_device_day) : '—' }}<small v-if="operations?.devices"> 次</small></dd></div>
         <div><dt>已评估窗口</dt><dd>{{ n(summary?.samples) }}</dd></div>
       </dl>
     </section>
@@ -549,19 +556,45 @@ const levelHint = (value: string) => LEVEL_HINT[value] || value
       </section>
     </div>
 
-    <div v-if="section === 'analysis'" class="split">
-      <section class="card panel">
-        <div class="section-heading"><h2>AI 解读</h2></div>
-        <p>{{ driftAnalysis?.conclusion || trialAnalysis?.conclusion || '暂无解读记录' }}</p>
-        <div class="controls"><button class="btn" :disabled="!!analyzing" @click="runAnalysis('drift')">{{ analyzing === 'drift' ? '分析中…' : '分析漂移' }}</button>
-          <button class="btn" :disabled="!!analyzing" @click="runAnalysis('trial')">{{ analyzing === 'trial' ? '分析中…' : '对比试用' }}</button>
-          <button v-if="driftAnalysis || trialAnalysis" class="version-link" @click="analysisOpen = true">完整解读 ↗</button>
+    <!-- AI 解读：两块功能各自成卡，标题与按钮都写清「这次分析在回答什么」，不靠两个缩写按钮猜 -->
+    <div v-if="section === 'analysis'" class="analysis-layout">
+      <section class="card panel analysis-main">
+        <div class="section-heading">
+          <h2>AI 解读</h2>
+          <span>只写解读记录，不改模型与台账</span>
+        </div>
+        <div class="analysis-split">
+          <article class="analysis-item">
+            <div class="analysis-item-head">
+              <b>漂移归因</b>
+              <span v-if="driftAnalysis" class="num">{{ stamp(driftAnalysis.created_at) }}</span>
+            </div>
+            <p class="analysis-lead">把最近 24 小时的逐小时命中、误报和已登记的漂移事件一起交给模型，判断指标往哪边偏、可能是什么原因。</p>
+            <p class="analysis-result">{{ driftAnalysis?.conclusion || '还没有漂移解读记录。' }}</p>
+            <div class="analysis-actions">
+              <button class="btn" :disabled="!!analyzing" @click="runAnalysis('drift')">{{ analyzing === 'drift' ? '分析中…' : '分析漂移原因' }}</button>
+              <button v-if="driftAnalysis" class="version-link" @click="analysisOpen = true">依据与建议 ↗</button>
+            </div>
+          </article>
+          <article class="analysis-item">
+            <div class="analysis-item-head">
+              <b>试用版本对比</b>
+              <span v-if="trialAnalysis" class="num">{{ stamp(trialAnalysis.created_at) }}</span>
+            </div>
+            <p class="analysis-lead">把正在试用的版本和上一版的同一段观察结果并排比较，判断试用期表现是否值得转正，而不是凭感觉拍板。</p>
+            <p class="analysis-result">{{ trialAnalysis?.conclusion || '还没有试用对比记录。' }}</p>
+            <div class="analysis-actions">
+              <button class="btn" :disabled="!!analyzing" @click="runAnalysis('trial')">{{ analyzing === 'trial' ? '分析中…' : '对比试用版本' }}</button>
+              <button v-if="trialAnalysis" class="version-link" @click="analysisOpen = true">依据与建议 ↗</button>
+            </div>
+          </article>
         </div>
       </section>
-      <section class="card panel">
+      <section class="card panel train-panel">
         <div class="section-heading"><h2>训练候选模型</h2></div>
-        <p v-if="eligibility">{{ eligibility.days }} 天 · {{ n(eligibility.samples) }} 条样本 · {{ n(eligibility.positives) }} 个正样本</p>
-        <p v-if="eligibility && !eligibility.ready">{{ eligibility.blockers.join('；') }}</p>
+        <p v-if="eligibility" class="train-scope">{{ eligibility.days }} 天 · {{ n(eligibility.samples) }} 条样本 · {{ n(eligibility.positives) }} 个正样本</p>
+        <p v-if="eligibility && !eligibility.ready" class="train-blocker">{{ eligibility.blockers.join('；') }}</p>
+        <p v-else-if="eligibility" class="train-note">样本量与正样本都达标即可重训；训练结果先登记为候选，不会自动切换现役。</p>
         <button class="btn" :disabled="training || !eligibility?.ready" @click="startTrain">{{ training ? '训练中…' : '开始重训' }}</button>
       </section>
     </div>
@@ -642,6 +675,7 @@ const levelHint = (value: string) => LEVEL_HINT[value] || value
 .metrics div+div { border-inline-start:1px solid var(--line-soft) }
 .metrics dt,.section-heading>span,.model-name span,time,.runtime>div>span,.pick,.facts dt { color:var(--ink-2); font-size:13px }
 .metrics dd { margin:6px 0 0; font-size:clamp(19px,2.1vw,30px); font-variant-numeric:tabular-nums; font-weight:620; line-height:1.15 }
+.metrics dd small { font-size:13px; font-weight:500; color:var(--ink-3); margin-left:3px; letter-spacing:0 }
 .runtime { font-size:14px; overflow-wrap:anywhere }
 .version-link,.model-name,.section-nav button,.glossary-summary { cursor:pointer; background:transparent; border:0; color:inherit; font:inherit }
 .version-link { color:var(--brand-deep); text-decoration:underline; text-underline-offset:3px }
@@ -670,6 +704,23 @@ time,.model-name span { display:block; margin-top:4px }
 .model-name { flex:1; min-width:140px; padding:0; text-align:left; overflow-wrap:anywhere }
 .model-name:hover strong { text-decoration:underline }
 .split { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+/* 解读区占主位，训练卡收窄成右列；两块解读各自独立，不再挤在同一行按钮里 */
+.analysis-layout { display:grid; grid-template-columns:minmax(0,2.1fr) minmax(264px,1fr); gap:16px; align-items:start }
+.analysis-main .section-heading { margin-bottom:14px; align-items:baseline }
+.analysis-split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; height:100% }
+.analysis-item { display:flex; flex-direction:column; gap:9px; padding:16px 16px 14px; border:1px solid var(--line-soft); border-radius:var(--r-md); background:var(--card-soft); min-width:0 }
+.analysis-item-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px }
+.analysis-item-head b { font-size:14px; font-weight:650 }
+.analysis-item-head span { color:var(--ink-3); font-size:11.5px; white-space:nowrap }
+.analysis-lead { margin:0; color:var(--ink-3); font-size:12.5px; line-height:1.6 }
+.analysis-result { margin:0; flex:1; font-size:13.5px; line-height:1.7; overflow-wrap:anywhere }
+.analysis-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.train-panel { display:flex; flex-direction:column; gap:10px; align-items:flex-start }
+.train-panel .section-heading { margin-bottom:2px }
+.train-scope { margin:0; font-size:13px; color:var(--ink-2) }
+.train-note,.train-blocker { margin:0; font-size:12.5px; line-height:1.6; color:var(--ink-3) }
+.train-blocker { color:var(--warn-deep) }
+.train-panel .btn { margin-top:4px }
 .outcome { margin:20px 0 }
 .outcome-bar { height:12px; margin:9px 0; background:var(--track-bg); border-radius:6px; overflow:hidden }
 .outcome-bar.populated { background:var(--warn) }
@@ -691,6 +742,8 @@ time,.model-name span { display:block; margin-top:4px }
   .event .reading { grid-column:1/-1; grid-row:2 }
   .event .archive-action,.event .select-mark { grid-column:3; grid-row:1 }
   .split { grid-template-columns:1fr }
+  .analysis-layout,.analysis-split { grid-template-columns:1fr }
+  .train-panel .btn { margin-top:12px }
 }
 @media(max-width:630px) {
   .quality { gap:12px }

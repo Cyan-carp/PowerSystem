@@ -32,6 +32,8 @@ SINGLE_FILES = (
 )
 
 
+@unittest.skipUnless(Path("/opt/powersystem").is_dir(),
+                     "checks the production host tree; not present in a repo checkout")
 class HostAssetCaptureTests(unittest.TestCase):
     def fixture(self):
         directory = tempfile.TemporaryDirectory()

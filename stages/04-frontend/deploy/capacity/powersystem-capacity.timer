@@ -1,0 +1,14 @@
+[Unit]
+Description=PowerSystem capacity sampling timer sample (not installed or enabled)
+
+[Timer]
+# One-minute entry point. The maintenance policy remains report/plan first; the
+# timer is intentionally left disabled until owner acceptance and production
+# scheduling review (normal daily / high-water 10-minute mode).
+OnCalendar=*-*-* *:00/1
+AccuracySec=30s
+Persistent=false
+Unit=powersystem-capacity.service
+
+[Install]
+WantedBy=timers.target

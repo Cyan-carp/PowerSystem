@@ -258,13 +258,8 @@ finish() {
   fi
   if [ "$rc" -ne 0 ] && [ -f "$staging/v4-maintenance.json" ]; then
     # Retain real before/after evidence even when failure precedes compression.
-    if python3 - "$project_dir" "$staging/v4-maintenance.json" <<'PY'
-import importlib.util,pathlib,sys
-spec=importlib.util.spec_from_file_location('backup_failed_resume',pathlib.Path(sys.argv[1])/'stages/04-frontend/deploy/production-stack.py')
-module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-module.backup_maintenance_snapshot(sys.argv[2],after=True)
-PY
-    then
+    if python3 "$project_dir/stages/04-frontend/deploy/backup-maintenance-receipt.py" \
+      --project-dir "$project_dir" --state "$staging/v4-maintenance.json" --after; then
       cp -p -- "$staging/v4-maintenance.json" "$backup_dir/$run_id.tar.gz.gpg.v4-maintenance.json"
     else
       preserve_staging=1
@@ -376,13 +371,8 @@ python3 "$v4_helper" compatible --rag-inspect "$staging/v4-rag-before.json" \
   --ops-inspect "$staging/v4-ops-before.json" >/dev/null
 if [ "$v4_active" = 1 ]; then
   # Bind the planned pause to this exact accepted release before touching writers.
-  python3 - "$project_dir" "$staging/v4-maintenance.json" <<'PY'
-import importlib.util,pathlib,sys
-sys.dont_write_bytecode=True
-spec=importlib.util.spec_from_file_location('production_stack_backup',pathlib.Path(sys.argv[1])/'stages/04-frontend/deploy/production-stack.py')
-module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-module.backup_maintenance_snapshot(sys.argv[2])
-PY
+  python3 "$project_dir/stages/04-frontend/deploy/backup-maintenance-receipt.py" \
+    --project-dir "$project_dir" --state "$staging/v4-maintenance.json"
   stage_begin v4_rag_vectors
   docker exec -i "$v4_container" python - < "$project_dir/stages/08-agent-rag/deploy/backup-rag.py" > "$staging/rag-vectors.tar"
   rag_vectors_done=1
@@ -554,7 +544,7 @@ if [ -d "$production_state" ]; then
   # These files can contain resolved secrets. They enter the AES256 archive only.
   cp -a "$production_state" "$staging/production-stack"
   cp "$project_dir/stages/04-frontend/deploy/production-stack.py" "$staging/production-stack/controller.py"
-  for helper in telemetry-maintenance.py telemetry-transition.py telemetry-monitoring.py telemetry-repair.py; do
+  for helper in telemetry-maintenance.py telemetry-transition.py telemetry-monitoring.py telemetry-repair.py backup-maintenance-receipt.py; do
     cp "$project_dir/stages/04-frontend/deploy/$helper" "$staging/production-stack/$helper"
   done
   stage_end "$(bytes_of "$staging/production-stack")"
@@ -565,13 +555,8 @@ fi
 v4_resume
 telemetry_resume
 if [ -f "$staging/v4-maintenance.json" ]; then
-  python3 - "$project_dir" "$staging/v4-maintenance.json" <<'PY'
-import importlib.util,pathlib,sys
-sys.dont_write_bytecode=True
-spec=importlib.util.spec_from_file_location('production_stack_backup',pathlib.Path(sys.argv[1])/'stages/04-frontend/deploy/production-stack.py')
-module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-module.backup_maintenance_snapshot(sys.argv[2],after=True)
-PY
+  python3 "$project_dir/stages/04-frontend/deploy/backup-maintenance-receipt.py" \
+    --project-dir "$project_dir" --state "$staging/v4-maintenance.json" --after
   # A failed compression/upload must still leave exact resume proof for the
   # controller's parent rollback. This draft cannot authorize acceptance.
   cp -p -- "$staging/v4-maintenance.json" "$backup_dir/$run_id.tar.gz.gpg.v4-maintenance.json"
@@ -603,6 +588,24 @@ stage_begin archive_digest
 archive_bytes=$(bytes_of "$backup_dir/$run_id.tar.gz.gpg")
 (cd "$backup_dir" && sha256sum "$run_id.tar.gz.gpg" > "$run_id.tar.gz.gpg.sha256")
 stage_end "$archive_bytes"
+
+# Collection manifest: the only artifact the old restore-receipt gate accepts as
+# the collection binding. It is built from the real archive bytes, the real
+# SHA256SUMS bytes and the recorded archive digest; the 1 MiB content listing
+# itself stays inside the archive. Failure here fails the whole backup.
+stage_begin collection_manifest
+collection_manifest_args=(
+  --archive "$backup_dir/$run_id.tar.gz.gpg"
+  --sha256sums "$staging/SHA256SUMS"
+  --run-id "$run_id"
+  --output "$backup_dir/$run_id.tar.gz.gpg.manifest.json"
+  --sha256-file "$backup_dir/$run_id.tar.gz.gpg.sha256"
+)
+if [ -f "$staging/release-assets/manifest.json" ]; then
+  collection_manifest_args+=(--release-manifest "$staging/release-assets/manifest.json")
+fi
+python3 "$project_dir/stages/04-frontend/deploy/backup-collection-manifest.py" "${collection_manifest_args[@]}"
+stage_end "$(bytes_of "$backup_dir/$run_id.tar.gz.gpg.manifest.json")"
 
 upload_failed=0
 if [ "${POWERSYSTEM_BACKUP_LOCAL_ONLY:-0}" = "1" ]; then
@@ -645,18 +648,15 @@ if [ "$upload_failed" -ne 0 ]; then
   exit 1
 fi
 if [ -f "$staging/v4-maintenance.json" ]; then
-  python3 - "$project_dir" "$staging/v4-maintenance.json" "$backup_dir/$run_id.tar.gz.gpg" <<'PY'
-import importlib.util,pathlib,sys
-sys.dont_write_bytecode=True
-spec=importlib.util.spec_from_file_location('production_stack_backup',pathlib.Path(sys.argv[1])/'stages/04-frontend/deploy/production-stack.py')
-module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-module.backup_maintenance_snapshot(sys.argv[2],archive=sys.argv[3])
-PY
+  python3 "$project_dir/stages/04-frontend/deploy/backup-maintenance-receipt.py" \
+    --project-dir "$project_dir" --state "$staging/v4-maintenance.json" \
+    --after --archive "$backup_dir/$run_id.tar.gz.gpg"
 fi
 
 stage_begin retention
-find "$backup_dir" -maxdepth 1 -type f -name 'powersystem-*.tar.gz.gpg*' -mmin +10080 -delete
-find "$backup_dir" -maxdepth 1 -type f -name 'powersystem-*.timing.json' -mmin +10080 -delete
+# Backups are retained by the unified capacity policy (backups.py). Do not
+# keep a second direct 7-day find/delete path here; it bypasses verified-set and
+# restore-receipt protection.
 stage_end 0
 
 printf '%s\n' "$run_id"

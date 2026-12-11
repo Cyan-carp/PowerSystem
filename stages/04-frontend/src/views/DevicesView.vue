@@ -8,6 +8,9 @@ import { api } from '../lib/api'
 import type { Device, HealthRow } from '../lib/api'
 import { deviceIndex } from '../lib/data'
 import { HEALTH_STATE_CN, n, pct, stamp, toneOf } from '../lib/format'
+import { useCachedPage } from '../lib/page-cache'
+
+defineOptions({ name: 'DevicesView' })
 
 const route = useRoute()
 const router = useRouter()
@@ -33,15 +36,21 @@ const pageSize = 8
 
 const load = async () => {
   loading.value = true
+  cached.markStarted()
+  let ok = false
   try {
     const [index, healthPayload] = await Promise.all([deviceIndex(), api.healthDevices()])
     devices.value = [...index.values()].sort((a, b) => a.id - b.id)
     healthIndex.value = new Map(healthPayload.devices.map((row) => [row.device_id, row]))
     failed.value = ''
+    ok = true
   } catch (error) {
     failed.value = String(error)
   } finally {
     loading.value = false
+    /* 成功续 TTL，失败进短冷却：接口闪断时不让用户整段 TTL 都卡在错误态 */
+    if (ok) cached.markLoaded()
+    else cached.markFailed()
   }
 }
 
@@ -119,7 +128,15 @@ const open = (device: Device) => {
   router.push({ path: `/devices/${device.id}` })
 }
 
+const queryKey = () => JSON.stringify(route.query)
+let appliedQuery = ''
+
+/**
+ * 首屏与缓存命中共用：按地址栏还原筛选并取数。
+ * 缓存命中后 onMounted 不再执行，`?station=` / `?state=` 这类顶栏入口必须在这里重放。
+ */
 const applyQuery = async () => {
+  appliedQuery = queryKey()
   if (typeof route.query.station === 'string') station.value = route.query.station
   if (typeof route.query.q === 'string') keyword.value = route.query.q
   /* 顶栏「离线设备」等入口带 ?state= 进来，非法值忽略 */
@@ -132,7 +149,15 @@ const applyQuery = async () => {
 
 onMounted(applyQuery)
 
+/* 本页不写地址栏，所以地址栏一变就是外部入口，直接重放；其余按路由 meta 的 120 秒 TTL */
+const cached = useCachedPage('DevicesView', {
+  refresh: applyQuery,
+  isStale: () => queryKey() !== appliedQuery,
+})
+
+/* 缓存页失活时 watch 仍在跑：别的页面写 `?q=` 不该改本页的关键字 */
 watch(() => route.query.q, (value) => {
+  if (!cached.active.value) return
   keyword.value = typeof value === 'string' ? value : ''
   page.value = 1
 })

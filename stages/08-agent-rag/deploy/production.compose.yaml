@@ -1,6 +1,13 @@
 # Overlay on the stage4 and stage7 stacks; old event interpretation stays on agent.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   agent-rag:
+    logging: *project-logging
     image: ${RAG_IMAGE:-powersystem-agent-rag:local}
     build:
       context: ../../08-agent-rag
@@ -43,11 +50,13 @@ services:
       start_period: 120s
     restart: unless-stopped
   qdrant:
+    logging: *project-logging
     image: qdrant/qdrant:v1.17.1
     volumes:
       - rag-qdrant:/qdrant/storage
     restart: unless-stopped
   api:
+    logging: *project-logging
     environment:
       AGENT_CHAT_URL: http://agent-rag:8093
       AGENT_CHAT_TIMEOUT_SECONDS: ${AGENT_CHAT_TIMEOUT_SECONDS:-125}

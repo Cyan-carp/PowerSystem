@@ -4,7 +4,7 @@ tags:
   - 工作区导航
 status: 现行
 scope: 跨版本
-updated: 2026-11-09
+updated: 2026-12-08
 workspace_path: "AGENTS.md"
 relative_path: "../../../AGENTS.md"
 repository_url: "https://github.com/Cyan-carp/PowerSystem/blob/main/AGENTS.md"

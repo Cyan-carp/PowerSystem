@@ -50,6 +50,14 @@ STANDARD_TIER = 'standard-fast'
 FULL_TIER = 'full'
 STANDARD_SERVICES = {'api', 'gateway', 'frontend', 'agent-rag', 'ops-agent', 'security-agent'}
 MAX_FAST_BASELINE_AGE = 86400
+# Host runtime roots that a service mounts under /run/ for observability only. Host
+# timers rewrite their contents (dashboard samples every minute, on-demand request
+# markers on trigger), so hashing them as private configuration makes every later
+# active() fail with private_configuration_changed. They carry no credential,
+# permission or service identity, which is what the private reference ledger exists
+# to protect, so they are excluded on both the freeze and the verify side.
+VOLATILE_PRIVATE_ROOTS = (Path('/var/lib/powersystem-capacity/dashboard'),
+                          Path('/run/powersystem-observation-requests'))
 # Checks a release may skip at `publish --skip`, always with a written deviation.
 # Only checks that answer "did this release stay inside its declared scope" are
 # listed. Checks that protect the ledger itself are deliberately absent: skipping
@@ -512,6 +520,7 @@ def validate_standard_config(config, args, env, parent, services, overrides, sou
             set(overrides) == services, 'standard_image_changes_only')
     previous = release(parent)
     old = read(previous/'private/compose.json')
+    persist_compose_defaults(old)
     require(args == read(previous/'private/origin-args.json') and
             env == read(previous/'manifest.json')['origin_environment'],
             'standard_origin_changed')
@@ -903,6 +912,10 @@ def validate(config):
         require(not services[service].get('ports'), 'internal_service_port_forbidden')
 
 
+def volatile_private(path):
+    return any(path == root or root in path.parents for root in VOLATILE_PRIVATE_ROOTS)
+
+
 def references(config, envfile):
     paths = {Path(envfile)}
     for item in config.get('secrets', {}).values():
@@ -915,7 +928,8 @@ def references(config, envfile):
                 require(source.exists(), 'missing_private_mount')
                 paths.update(source.rglob('*') if source.is_dir() else [source])
     # registry.json is a versioned asset ledger, refreshed after recreation.
-    return {str(p): sha(p) for p in sorted(paths) if p.is_file() and p.name != 'registry.json'}
+    return {str(p): sha(p) for p in sorted(paths)
+            if p.is_file() and p.name != 'registry.json' and not volatile_private(p)}
 
 
 def executable(fragment):
@@ -977,9 +991,18 @@ def migration_bundle(image):
     finally:
         subprocess.run(['docker', 'rm', '-f', container], capture_output=True, timeout=120)
     with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
-        return {Path(member.name).name: archive.extractfile(member).read().decode('utf-8')
-                for member in archive.getmembers()
-                if member.isfile() and member.name.endswith('.sql')}
+        files = {}
+        for member in archive.getmembers():
+            if not member.isfile() or not member.name.endswith('.sql'):
+                continue
+            name = member.name[2:] if member.name.startswith('./') else member.name
+            # 只有顶层文件会进 store.Migrate：它按分号裸切，无法处理 $$ 块。
+            # 子目录（postgres/manual/）是人工执行的脚本，按整段字符串交给 psql，
+            # 允许含 $$，不应纳入切分核对。
+            if '/' in name:
+                continue
+            files[name] = archive.extractfile(member).read().decode('utf-8')
+        return files
 
 
 def check_private_layout(config, envfile):
@@ -1086,6 +1109,51 @@ def escaped(value):
     return value
 
 
+def persist_compose_defaults(config):
+    """New freezes always carry bounded container logs and the SIM retention switch.
+
+    Applied to the loaded source configuration before validation, and to the
+    previous frozen configuration before tier equality checks, so a release that
+    predates these defaults does not block the next one. Never edits frozen files
+    on disk; only the in-memory document that becomes the next private/compose.json.
+    """
+    services = config.get('services') or {}
+    for value in services.values():
+        if not isinstance(value, dict):
+            continue
+        logging = value.get('logging')
+        if logging is None:
+            value['logging'] = {'driver': 'json-file',
+                                'options': {'max-size': '20m', 'max-file': '5'}}
+        elif isinstance(logging, dict) and logging.get('driver', 'json-file') == 'json-file':
+            options = logging.setdefault('options', {})
+            options.setdefault('max-size', '20m')
+            options.setdefault('max-file', '5')
+    simulator = services.get('simulator')
+    if not isinstance(simulator, dict):
+        return
+    command = simulator.get('command')
+    if isinstance(command, str):
+        if '--generated-retention-enabled' not in command:
+            command += ' --generated-retention-enabled'
+        if '--generated-retention-days' not in command:
+            command += ' --generated-retention-days 7'
+        simulator['command'] = command
+        return
+    if not isinstance(command, list):
+        raise Blocked('simulator_retention_command_missing')
+    if '--generated-retention-enabled' not in command:
+        command.append('--generated-retention-enabled')
+    if '--generated-retention-days' in command:
+        index = command.index('--generated-retention-days')
+        if index + 1 < len(command):
+            command[index + 1] = '7'
+        else:
+            command.append('7')
+    else:
+        command.extend(['--generated-retention-days', '7'])
+
+
 def preserve_storage_and_ports(config, rows, services):
     for service in services:
         value = config['services'][service]
@@ -1133,6 +1201,8 @@ def immutable(path, notes=None):
                 deferral.get('sha256') == m['files'].get(DEFERRAL_FILE),
                 'frozen_backup_deferral_unbound')
     for name, expected in m['private_references'].items():
+        if volatile_private(Path(name)):
+            continue
         require(sha(name) == expected, 'private_configuration_changed')
     released = set(m.get('services') or ())
     pruned = []
@@ -1173,6 +1243,7 @@ def validate_fast_frontend_config(config, args, env, parent, services, overrides
             set(overrides) == {'frontend'}, 'fast_tier_frontend_image_only')
     previous = release(parent)
     old = read(previous / 'private/compose.json')
+    persist_compose_defaults(old)
     expected = read(previous / 'private/origin-args.json')
     require(args == expected and env == read(previous / 'manifest.json')['origin_environment'],
             'fast_tier_origin_changed')
@@ -1202,6 +1273,7 @@ def freeze(name, args_path, parent, services, overrides, backup_tier=FULL_TIER,
             healthy(rows)
     with track('freeze.compose_config') as span:
         config = json.loads(command(args + ['config', '--format', 'json']))
+        persist_compose_defaults(config)
         validate(config)
         span['services'] = len(config['services'])
     declared = set(config['services']) - {'backup-helper'}

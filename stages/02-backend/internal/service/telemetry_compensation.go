@@ -21,6 +21,40 @@ func CompensateTelemetry(db *gorm.DB, id int64, request, actor, reason string, i
 		return "", errors.New("compensation_identity_required")
 	}
 	err := TelemetryTransaction(db, func(tx *gorm.DB) error {
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended(?,0))`, "telemetry-compensation:"+request).Error; err != nil {
+				return err
+			}
+		}
+		// Resolve the original request before looking up raw detail. Retention
+		// projects this sparse audit atomically before removing its inbox FK.
+		var prior struct {
+			InboxID                int64
+			Actor, Reason, Outcome string
+		}
+		resolve := func() (bool, error) {
+			r := tx.Raw(`SELECT inbox_id,actor,reason,outcome FROM telemetry_compensations WHERE request_id=?`, request).Scan(&prior)
+			if r.Error != nil {
+				return false, r.Error
+			}
+			if r.RowsAffected == 0 && tx.Migrator().HasTable("capacity_compensation_history") {
+				r = tx.Raw(`SELECT inbox_id,actor,reason,outcome FROM capacity_compensation_history WHERE request_id=?`, request).Scan(&prior)
+				if r.Error != nil {
+					return false, r.Error
+				}
+			}
+			if r.RowsAffected == 0 {
+				return false, nil
+			}
+			if prior.InboxID != id || prior.Actor != actor || prior.Reason != reason {
+				return false, errors.New("compensation_request_conflict")
+			}
+			outcome = prior.Outcome
+			return true, nil
+		}
+		if found, err := resolve(); found || err != nil {
+			return err
+		}
 		var identity struct{ DeviceID int64 }
 		if err := tx.Raw("SELECT device_id FROM telemetry_inbox WHERE id=?", id).Scan(&identity).Error; err != nil {
 			return err
@@ -33,7 +67,21 @@ func CompensateTelemetry(db *gorm.DB, id int64, request, actor, reason string, i
 			return err
 		}
 		if item.ID == 0 {
+			// Cleanup may have archived the request while this transaction was
+			// waiting for its device lock. Resolve again with the fresh snapshot.
+			if found, err := resolve(); found || err != nil {
+				return err
+			}
 			return errors.New("inbox_missing")
+		}
+		if isolatedReplay && tx.Migrator().HasTable("capacity_day_seals") {
+			var sealed bool
+			if err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM capacity_day_seals WHERE device_id=? AND day IN (capacity_bjt_day(?::bigint-15000),capacity_bjt_day(?::bigint),capacity_bjt_day(?::bigint+15000)))`, item.DeviceID, item.TS, item.TS, item.TS).Scan(&sealed).Error; err != nil {
+				return err
+			}
+			if sealed {
+				return errors.New("history_pruned")
+			}
 		}
 		// Always resolve durable result first, including an indeterminate commit.
 		if !isolatedReplay {
@@ -52,10 +100,6 @@ func CompensateTelemetry(db *gorm.DB, id int64, request, actor, reason string, i
 		}
 		if environment.DB != "tr_s03_test" || environment.Address != "127.0.0.1" || environment.Port != 15441 {
 			return errors.New("compensation_isolation_required")
-		}
-		var prior struct {
-			InboxID                int64
-			Actor, Reason, Outcome string
 		}
 		r := tx.Raw(`SELECT inbox_id,actor,reason,outcome FROM telemetry_compensations WHERE request_id=?`, request).Scan(&prior)
 		if r.Error != nil {

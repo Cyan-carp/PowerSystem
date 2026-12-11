@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -31,6 +32,15 @@ const (
 )
 
 var errInboxExpiryPaused = errors.New("inbox_expiry_paused")
+
+// inboxRateState 保存上一轮队列探测时的进程内计数器，只用于算每分钟速率。
+// 独立互斥锁：探测路径先取 telemetry.mu 再取本锁，指标输出路径只取 telemetry.mu，
+// 不会形成反向顺序。
+type inboxRateState struct {
+	mu     sync.Mutex
+	at     time.Time
+	counts map[string]uint64
+}
 
 // inboxExpiryPredicate 与调度使用同一个 ts_ms 时钟（不能用 received_at）。
 // S01-Q03：旧 ts、新接收的补传行只有按 ts_ms 才能被过期，否则 IR-R01 会复现。
@@ -226,6 +236,9 @@ func unknownInboxQueueValues() map[string]float64 {
 		"inbox_head_age_devices_15m_1h",
 		"inbox_head_age_devices_1h_6h",
 		"inbox_head_age_devices_ge_6h",
+		"inbox_receive_per_minute",
+		"inbox_process_per_minute",
+		"inbox_retry_per_minute",
 	} {
 		v[key] = math.NaN()
 	}
@@ -303,6 +316,10 @@ func (s *Server) probeInboxQueue(parent context.Context) {
 		s.telemetry.add("inbox_queue_probe_error", 1, now)
 		s.telemetryLog("inbox_queue_probe", now)
 	}
+	// 速率用进程内计数器的两次探测差值，不额外查库；首轮没有基线仍是 NaN。
+	for key, value := range s.inboxRates(now) {
+		values[key] = value
+	}
 	s.telemetry.mu.Lock()
 	s.telemetry.auxValues = values
 	if s.telemetry.times == nil {
@@ -310,6 +327,41 @@ func (s *Server) probeInboxQueue(parent context.Context) {
 	}
 	s.telemetry.times["inbox_queue"] = now
 	s.telemetry.mu.Unlock()
+}
+
+// inboxRates 把"接收 / 处理 / 重试"三个进程内累计计数换算成每分钟速率。
+// 计数器自进程启动累计，重启后归零；因此只用相邻两次探测的差值，不跨重启推断。
+func (s *Server) inboxRates(now time.Time) map[string]float64 {
+	s.telemetry.mu.Lock()
+	counts := map[string]uint64{
+		"receive":   s.telemetry.counts["ingress_ack_requested"],
+		"process":   s.telemetry.counts["success"],
+		"retry":     s.telemetry.counts["retry"],
+	}
+	s.telemetry.mu.Unlock()
+	out := map[string]float64{
+		"inbox_receive_per_minute": math.NaN(),
+		"inbox_process_per_minute": math.NaN(),
+		"inbox_retry_per_minute":   math.NaN(),
+	}
+	s.inboxRate.mu.Lock()
+	defer s.inboxRate.mu.Unlock()
+	if !s.inboxRate.at.IsZero() {
+		seconds := now.Sub(s.inboxRate.at).Seconds()
+		if seconds >= 5 {
+			for key, keyName := range map[string]string{"receive": "inbox_receive_per_minute",
+				"process": "inbox_process_per_minute", "retry": "inbox_retry_per_minute"} {
+				delta := counts[key]
+				previous := s.inboxRate.counts[key]
+				if delta >= previous {
+					out[keyName] = float64(delta-previous) / seconds * 60
+				}
+			}
+		}
+	}
+	s.inboxRate.at = now
+	s.inboxRate.counts = counts
+	return out
 }
 
 func (s *Server) inboxQueueWatcher(ctx context.Context) {

@@ -1,0 +1,13 @@
+[Unit]
+Description=PowerSystem capacity report sample (not installed or enabled)
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/powersystem
+ExecStart=/usr/bin/python3 /opt/powersystem/stages/04-frontend/deploy/capacity/maintenance.py schedule --state-dir /var/lib/powersystem-capacity
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=45s

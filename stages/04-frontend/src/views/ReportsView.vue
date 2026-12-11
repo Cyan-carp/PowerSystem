@@ -10,6 +10,7 @@ import { n, pct, stamp } from '../lib/format'
 import { availabilityCsv, downloadCsv, timelinessCsv } from '../lib/report-csv'
 import { readReportState, writeReportState } from '../lib/report-state'
 import { takeSnapshot } from '../lib/report-snapshot'
+import { alignReportWindow } from '../lib/report-window'
 import { useLatestRequest } from '../lib/useLatestRequest'
 
 const route = useRoute()
@@ -48,15 +49,22 @@ const parseInput = (text: string) => {
   return Number.isFinite(value) ? new Date(value) : null
 }
 
-/** 统一校验并转成接口要的 ISO；校验不过就返回 null，不发请求 */
+/** 统一校验并转成接口要的 ISO；校验不过就返回 null，不发请求。
+    两端先收到整点：小时汇总只覆盖已封闭的整点，非整点窗口会让后端对每台设备首尾各补
+    一次原始查询（143 台 × 2 次，实测 5.2–5.6 秒），收到整点后同一区间约 0.15 秒。
+    收口后不足 1 小时直接拦下；收口结果写回输入框，用户看到的就是实际查询的区间。 */
 const rangeParams = () => {
   const start = parseInput(startText.value)
   const end = parseInput(endText.value)
   if (!start || !end) { rangeError.value = '请选择完整的开始与结束时间'; return null }
   if (end <= start) { rangeError.value = '结束时间必须晚于开始时间'; return null }
   if (end.getTime() - start.getTime() > 31 * 86_400_000) { rangeError.value = '时间范围不能超过 31 天'; return null }
+  const aligned = alignReportWindow(start.getTime(), end.getTime())
+  if (!aligned) { rangeError.value = '按整点对齐后区间不足 1 小时，请把范围放宽到至少跨一个整点'; return null }
+  startText.value = toLocalInput(new Date(aligned.start))
+  endText.value = toLocalInput(new Date(aligned.end))
   rangeError.value = ''
-  return { start: start.toISOString(), end: end.toISOString() }
+  return { start: new Date(aligned.start).toISOString(), end: new Date(aligned.end).toISOString() }
 }
 
 const windowLabel = computed(() => {

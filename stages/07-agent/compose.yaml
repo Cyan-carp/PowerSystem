@@ -1,7 +1,14 @@
 # Local Agent only. Existing Go API and Redis stay on the host loopback.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 name: powersystem-stage7
 services:
   agent:
+    logging: *project-logging
     build: .
     ports: ["127.0.0.1:8092:8092"]
     environment:

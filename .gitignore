@@ -26,6 +26,10 @@ runtime/
 data/
 notes/.obsidian/
 .workbuddy/
+# Codex 本机钩子（含本机绝对路径），不入库
+.codex/
+# 其他 IDE 的本机设置（含本机绝对路径），不入库
+.qoder/
 node_modules/
 dist/
 !deploy/tdengine/*.sql
@@ -38,4 +42,6 @@ stages/04-frontend/dev/
 /local-scripts/
 # 安卓外壳构建产物与签名密钥（密钥丢失后无法覆盖升级，只留本机）
 /stages/12-android-client/build/
+# 本机运行产物：报告导出、界面截图等，只留本机
+/output/
 

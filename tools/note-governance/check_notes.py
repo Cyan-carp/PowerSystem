@@ -15,7 +15,7 @@ Usage:
 1. `notes/` Vault：元数据、重名、目录索引、双链、Markdown 链接、章节锚点、
    可达性、迁移残留、验收清单来源。
 2. 库外项目 Markdown：根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、
-   `deploy/`、`tools/`、`shared-memory/` 三个入口文件中的链接。
+   `deploy/`、`tools/`、`agent-governance/` 和 `shared-memory/` 三个入口文件中的链接。
 3. `shared-memory/conversations/` 会话历史：只做统计，不回判历史旧路径。
 
 退出码 1 表示存在错误；警告不改变退出码。
@@ -61,7 +61,7 @@ SKIP_PARTS = {
     "site",
 }
 WORKSPACE_ENTRIES = ("README.md", "AGENTS.md", "SKILL.md")
-WORKSPACE_TREES = ("stages", "deploy", "tools")
+WORKSPACE_TREES = ("stages", "deploy", "tools", "agent-governance")
 SHARED_ENTRIES = ("README.md", "workbuddy-collaboration.md", "project-memory.md")
 ENTRY_NOTES = ("00-项目笔记总入口.md", "00-当前系统状态.md")
 
@@ -118,9 +118,14 @@ def git_tracked_files(root: Path = ROOT) -> set[str]:
     """
 
     try:
+        # 清掉 GIT_DIR/GIT_WORK_TREE 等变量：本函数按传入的 root 定位仓库，
+        # 若继承钩子里的 GIT_DIR，`ls-files` 会去查外层真实仓库而非 root，
+        # 调用方（含单测）就会拿到错误结果。
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         result = subprocess.run(
             ["git", "-c", "core.quotePath=false", "ls-files", "-z"],
             cwd=root,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -502,6 +507,12 @@ def run(root: Path = ROOT, ci_mode: bool = False, verbose: bool = False) -> tupl
             target = root / workspace_path
             proxy_file = proxies / entry["proxy"]
             if not target.exists():
+                # 2026-12-11：显式 migrated 条目表示实物已迁出本机（U 盘包内保留），
+                # 代理页按设计保留为占位，不按“目标丢失”判错；其余缺失仍照原判据。
+                if entry.get("migrated"):
+                    if not proxy_file.is_file():
+                        add("error", "manifest", proxy_file, 0, entry["proxy"], "代理页缺失")
+                    continue
                 if entry.get("tracked") or not ci_mode:
                     add("error", "manifest", manifest, 0, workspace_path, "工作区目标不存在")
                 elif not proxy_file.is_file():

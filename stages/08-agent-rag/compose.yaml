@@ -1,6 +1,13 @@
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 name: powersystem-agent-rag
 services:
   qdrant:
+    logging: *project-logging
     image: qdrant/qdrant:v1.17.1
     ports: ["127.0.0.1:16333:6333"]
     volumes: ["qdrant-data:/qdrant/storage"]

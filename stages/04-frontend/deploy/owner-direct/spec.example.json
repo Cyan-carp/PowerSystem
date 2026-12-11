@@ -1,0 +1,35 @@
+{
+  "release": "ui-polish-20261208-r1",
+  "parent": "ops-report-page-align-20261208-r1",
+  "parent_source": "/opt/powersystem/runtime/ops-report-page-align-20261208-r1/source-builds/contexts/0ae2178ca6c67a1c7377e720c611ec202ad332e1849a6b07f221960a9ae21cab",
+  "revision": "5b6280367fa618e35d79454a338a356b34144c1a",
+  "note": "UI polish: model-quality metric units/decimals and split AI analysis, overview data-quality single line plus header updated-at, schedules threshold preview expanded, demo console in-page tabs",
+  "new_file_mode": 420,
+  "overlays": [
+    "stages/04-frontend/public/demo/index.html",
+    "stages/04-frontend/src/components/PredictionQuality.vue",
+    "stages/04-frontend/src/lib/page-guide.ts",
+    "stages/04-frontend/src/views/OverviewView.vue",
+    "stages/04-frontend/src/views/SchedulesView.vue"
+  ],
+  "targets": ["frontend"],
+  "tags": {
+    "frontend": "powersystem-frontend:ui-polish-20261208-r1"
+  },
+  "owner_request": {
+    "request": "直接发布上线",
+    "reason": "owner asked for the frontend UI adjustment batch"
+  },
+  "capacity_inheritance": {
+    "logging": "json-file 20m x 5",
+    "policy_changed": false
+  },
+  "timers": [
+    "powersystem-pg-retention-fast.timer",
+    "powersystem-capacity.timer"
+  ],
+  "capacity_configs": [
+    "/opt/powersystem/runtime/capacity-fast-20261207-r2/config.json",
+    "/opt/powersystem/runtime/capacity-fast-resources-20261207-r1/installation.json"
+  ]
+}

@@ -12,13 +12,15 @@
 - `build_log_index.py`：从目录生成按月时间轴、月份索引，并只替换总索引里 `<!-- BEGIN GENERATED:timeline -->` 与结束标记之间的内容。`--check` 在有待生成文件时返回非 0。
 - `note_links.py`：Markdown/Obsidian 链接、章节锚点与路径解析的共用模块；`check_notes.py` 与 `tools/note-graph/build_graph.py` 共用同一份提取与定位逻辑，避免“检查器说没问题、图谱说断链”。支持的语法与两种锚点方言见下节。
 - `check_notes.py`：治理检查器，默认严格模式，`--ci` 放宽仓库根 `artifacts/` 私有证据的缺失判定，`--verbose` 列出全部警告。
+- `verify.py`：一条命令跑 CI 的四段（解析回归测试 / `build_log_index --check` / `check_notes --ci` / `build_graph --check`），首段失败即停；本地 `pre-commit` 钩子调用它，见「本地强制点」。
+- `audit_artifacts.py`：只读盘点 `artifacts/` 顶层条目，并生成「从笔记能不能查到它」的索引。输出两份：`artifacts/README-盘点.md`（体积、文件数、最后修改、入口状态、处置建议）与 `notes/02-工程规范边界与验收治理/运行产物说明/11-artifacts 顶层索引.md`（条目 → 入口笔记，批次在其续页 11b）。判据是**完整路径** `artifacts/<名字>`，只在正文提到名字算「仅提及」，不算入口。`--check` 只判定：有「无主」条目就退出码 1，可作收尾自检；`--top N` / `--no-write` 控制输出。不删不改。
 - `test_check_notes.py` / `test_build_log_index.py` / `test_graph_consistency.py`：在临时夹具里制造缺陷或过期生成物，不移动真实笔记。
 
 ## 支持的链接语法
 
 **提取**（`note_links.iter_links`）
 
-- 行内链接/图片：`[text](target)`、`![alt](target)`；目标里的括号成对消费，文件名可含中文括号。
+- 行内链接/图片：`[text](target)`、`![alt](target)`；目标里的括号成对消费，文件名可含中文括号。本行没有开括号的孤立 `](目标)` 不识别为行内链接。
 - 引用式：完整 `[text][label]`、折叠 `[text][]`、简写 `[label]`（仅当 `[label]: target` 已定义）；引用式图片同样识别。
 - Obsidian：`[[note#标题|别名]]`、`![[file]]`；表格内 `\|` 视为转义。
 - 围栏代码块（``` / ~~~）整段不扫描；行内代码在提取链接时剔除。
@@ -50,7 +52,7 @@
 
 **库外项目 Markdown**
 
-- 根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、`deploy/`、`tools/` 以及 `shared-memory/` 三个入口文件。
+- 根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、`deploy/`、`tools/`、`agent-governance/` 以及 `shared-memory/` 三个入口文件。
 - `node_modules`、`artifacts`、`dist`、`build` 等依赖与生成目录不参与判定。
 - 库外 Markdown 的双链**一律记警告**（GitHub 不解析），不论目标是笔记还是工作区路径；目标存在性另行判定：笔记按 Vault 规则解析，工作区路径按仓库根检查，缺失记断链。可点击性与目标存在性分开报告。
 
@@ -92,6 +94,36 @@ python -B tools/note-graph/build_graph.py
 
 `build_workspace_links.py` 只在工作区目标或代理关系变化时执行，避免无关生成噪音。`build_graph.py` 的 `generated` 记录真实生成时间（UTC、ISO 8601）；`inputDigest` 按笔记路径与字节内容计算，输入未变时沿用上次时间，因此重复生成字节一致。它表示图谱生成时间，不是生产更新时间。图谱只画 Obsidian 双链，`stats.broken` 同时包含目标页缺失与章节缺失，并分别给出 `brokenTargets`、`brokenAnchors`；章节失效时仍保留该边（目标页存在），只在 `broken` 中记一笔，所以边数不等于有效链接数。章节判定与检查器共用 `note_links`。
 
-GitHub Actions 在 `notes/**`、`shared-memory/**`、`tools/note-governance/**`、`tools/note-graph/**`、`README.md`、`AGENTS.md`、`SKILL.md`、`stages/**/*.md`、`deploy/**/*.md`、`tools/**/*.md` 或本工作流变更时，依次跑解析回归测试、`build_log_index.py --check` 与 `check_notes.py --ci`（`.github/workflows/notes-check.yml`）。生成检查是只读的，失败表示“有人改了目录却没重新生成”，不会自动改写文件。仓库未核实远端分支保护，因此只能确认“工作流失败”，不能宣称“已强制阻断合并”。
+GitHub Actions 在 `notes/**`、`shared-memory/**`、`agent-governance/**/*.md`、`tools/note-governance/**`、`tools/note-graph/**`、`README.md`、`AGENTS.md`、`SKILL.md`、`stages/**/*.md`、`deploy/**/*.md`、`tools/**/*.md` 或本工作流变更时，依次跑解析回归测试、`build_log_index.py --check` 与 `check_notes.py --ci`（`.github/workflows/notes-check.yml`）。生成检查是只读的，失败表示“有人改了目录却没重新生成”，不会自动改写文件。仓库未核实远端分支保护，因此只能确认“工作流失败”，不能宣称“已强制阻断合并”。
+
+## 本地强制点
+
+上面的 CI 只在 `push` / `pull_request` 触发，而本项目发布期间的提交都在 `codex/local-full`——该分支被 `.git/hooks/pre-push` 按设计禁止推送（与 `origin/main` 差 80 余个提交）。**检测器齐全，触发器不在**：161 批次只写了回执页、没登记 `log-catalog.json`，`build_log_index.py --check` 当时就会报错，但没人跑，索引与图谱停在 160。
+
+补的办法只有一条：把同一组检查放到本地、由动作触发。
+
+```
+python -B tools/note-governance/verify.py          # 四段全跑：解析测试 → 日志索引 → 双链 → 图谱新鲜度
+python -B tools/note-governance/verify.py --quiet  # 只在失败时输出
+```
+
+四段任一非零即整体失败，且第一段失败就停（避免噪声盖住根因）。第四段是新加的：`build_graph.py --check` 只比对不写，提交里的图谱过期时非零退出——此前 CI 不检查图谱新鲜度，`test_graph_consistency` 只验证生成器逻辑，所以“提交了旧图谱”能一路绿灯。
+
+`git` 钩子只在提交触及 `notes/`、`tools/note-governance/` 或 `tools/note-graph/` 时跑这一段；纯代码提交不额外付检查成本。钩子不进版本库，新克隆要自己装，文件内容：
+
+```sh
+#!/bin/sh
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+case "$staged" in
+    *notes/*|*tools/note-governance/*|*tools/note-graph/*) ;;
+    *) exit 0 ;;
+esac
+PY=$(command -v python3 || command -v python || true)
+[ -z "$PY" ] && { echo "pre-commit: python not found; skipping the notes gate" >&2; exit 0; }
+exec "$PY" -B tools/note-governance/verify.py --quiet
+```
+
+装法：`cp` 到 `.git/hooks/pre-commit` 后 `chmod +x`。实测拦截：改一行笔记但不重建图谱 → 钩子退出 1 并打印 `graph is stale: graph-data.json, index.html`；恢复后退出 0。
 
 迁移前的文件哈希、用户已修改验收清单和旧图谱备份保存在被 Git 忽略的 `artifacts/笔记重整基线-20261017/`。

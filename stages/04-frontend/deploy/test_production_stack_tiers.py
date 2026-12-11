@@ -63,6 +63,10 @@ class TierTests(unittest.TestCase):
         (path / 'private').mkdir(parents=True)
         old = {'services': {'frontend': {'image': 'old'}, 'api': {'image': 'same'}},
                'volumes': {'keep': {'name': 'keep'}}}
+        # A real frozen candidate carries the bounded-log defaults injected at freeze
+        # time (2026-12-07 log rotation). Without them the tier comparison sees a
+        # difference that never exists in production and rejects the image-only case.
+        ps.persist_compose_defaults(old)
         ps.write(path / 'private/compose.json', old)
         ps.write(path / 'private/origin-args.json', ['compose', 'config'])
         ps.write(path / 'manifest.json', {'origin_environment': '/private/env'})

@@ -1,8 +1,15 @@
 # Optional V2-M2 overlay for the stage4 unified stack.
 # Add with -f only after private files, audit directory ownership and backup
 # inclusion have been verified. API has no depends_on agent.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   agent:
+    logging: *project-logging
     profiles: [agent]
     build:
       context: ../../07-agent
@@ -31,6 +38,7 @@ services:
       retries: 3
     restart: unless-stopped
   api:
+    logging: *project-logging
     environment:
       AGENT_ENABLED: "true"
       AGENT_INTERPRET_ENABLED: ${AGENT_INTERPRET_ENABLED:-true}
@@ -38,6 +46,7 @@ services:
       AGENT_SERVICE_TOKEN_FILE: /run/secrets/agent_service_token
     secrets: [agent_service_token]
   alertmanager:
+    logging: *project-logging
     group_add: ["10001"]
     volumes:
       - ./../../07-agent/deploy/alertmanager-agent.yml:/etc/alertmanager/alertmanager.yml:ro

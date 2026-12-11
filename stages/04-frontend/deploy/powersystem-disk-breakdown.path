@@ -1,0 +1,8 @@
+[Unit]
+Description=PowerSystem on-demand disk breakdown requests
+
+[Path]
+PathExists=/run/powersystem-observation-requests/disk-breakdown.request
+
+[Install]
+WantedBy=paths.target

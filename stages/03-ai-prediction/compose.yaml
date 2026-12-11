@@ -1,5 +1,12 @@
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   ai-predict:
+    logging: *project-logging
     build: .
     environment:
       STAGE3_MODEL_DIR: /model

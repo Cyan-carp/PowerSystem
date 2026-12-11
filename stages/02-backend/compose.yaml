@@ -1,5 +1,12 @@
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
+    logging: *project-logging
     image: postgres:17.6
     environment:
       POSTGRES_DB: powersystem
@@ -16,6 +23,7 @@ services:
       retries: 20
     restart: unless-stopped
   redis:
+    logging: *project-logging
     image: redis:7.4.5-alpine
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
     environment:

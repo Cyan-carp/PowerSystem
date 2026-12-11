@@ -1,6 +1,13 @@
 # Overlay on the existing stage4/7/8 project. No published ports.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   ops-agent:
+    logging: *project-logging
     image: ${MA_OPS_IMAGE:?fixed M4 image required}
     env_file: ["${MA_OPS_ENV_FILE:?private Ops environment required}"]
     user: "10003:10003"
@@ -18,6 +25,7 @@ services:
       timeout: 5s
       retries: 10
   security-agent:
+    logging: *project-logging
     image: ${MA_SECURITY_IMAGE:?fixed M4 image required}
     env_file: ["${MA_SECURITY_ENV_FILE:?private Security environment required}"]
     user: "10004:10004"
@@ -34,6 +42,7 @@ services:
       timeout: 5s
       retries: 10
   ops-executor:
+    logging: *project-logging
     image: ${MA_EXECUTOR_IMAGE:?fixed M4 image required}
     environment:
       OPS_EXECUTOR_CONFIG_FILE: /run/ma-executor/executor.json
@@ -52,6 +61,7 @@ services:
       timeout: 5s
       retries: 10
   agent-rag:
+    logging: *project-logging
     env_file: ["${MA_RAG_ENV_FILE:?private integrated RAG environment required}"]
     environment:
       OPS_URL: http://ops-agent:8094
@@ -61,6 +71,7 @@ services:
     volumes:
       - ${MA_SUPERVISOR_PRIVATE_DIR:?private Supervisor directory}:/run/ma-supervisor:ro
   api:
+    logging: *project-logging
     environment:
       OPS_URL: http://ops-agent:8094
       OPS_SERVICE_TOKEN_FILE: /run/ma-api/ops-token

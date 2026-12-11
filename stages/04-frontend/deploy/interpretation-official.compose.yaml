@@ -1,10 +1,18 @@
 # Append to the complete frozen production stack, never standalone.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   api:
+    logging: *project-logging
     environment:
       AGENT_INTERPRET_PROTOCOL: v2
       SIMULATION_ALARM_MODE: controlled
   agent:
+    logging: *project-logging
     environment:
       AGENT_INTERPRET_LLM_BASE_URL: https://api.deepseek.com
       AGENT_INTERPRET_LLM_MODEL: deepseek-flash

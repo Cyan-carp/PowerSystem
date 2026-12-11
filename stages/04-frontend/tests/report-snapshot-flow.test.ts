@@ -175,7 +175,7 @@ describe('首页 → 报表的快照交接', () => {
     expect(Date.parse(params.end)).toBe(Date.parse('2026-11-08T00:00:00Z'))
   })
 
-  it('带秒的快照区间回填会截到分钟（datetime-local 的精度上限，已知边界)', async () => {
+  it('带秒的快照区间回填后按整点收口（小时汇总只覆盖已封闭整点）', async () => {
     authToken.value = 'token-a'
     currentUser.value = { id: 1, username: 'u1', real_name: '', role: 'operator' }
 
@@ -188,10 +188,25 @@ describe('首页 → 报表的快照交接', () => {
     await click(root, '查询')
 
     const params = api.availability.mock.calls[0][0]
-    /* 秒被输入框吃掉：窗口起点从 :37 变成 :00，跨度不变。报表按小时汇总，秒级边界不影响口径 */
-    expect(Date.parse(params.start)).toBe(Date.parse('2026-11-01T00:13:00Z'))
-    expect(Date.parse(params.end)).toBe(Date.parse('2026-11-08T00:13:00Z'))
-    expect(Date.parse(params.end) - Date.parse(params.start)).toBe(7 * 86_400_000)
+    /* 秒先被 datetime-local 吃掉，再按整点收口：起点向上取整、终点向下取整 */
+    expect(Date.parse(params.start)).toBe(Date.parse('2026-11-01T01:00:00Z'))
+    expect(Date.parse(params.end)).toBe(Date.parse('2026-11-08T00:00:00Z'))
+  })
+
+  it('收口后不足 1 小时直接拦下，不发请求', async () => {
+    authToken.value = 'token-a'
+    currentUser.value = { id: 1, username: 'u1', real_name: '', role: 'operator' }
+
+    putSnapshot(
+      { ...available, start: '2026-11-01T00:13:37Z', end: '2026-11-01T00:47:37Z' },
+      sessionFingerprint(),
+    )
+    const root = mount(ReportsView)
+    await flush()
+    await click(root, '查询')
+
+    expect(api.availability).not.toHaveBeenCalled()
+    expect(text(root)).toContain('不足 1 小时')
   })
 
   it('没有快照时照常查询，不依赖首页', async () => {

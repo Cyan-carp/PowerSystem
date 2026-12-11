@@ -14,6 +14,8 @@ import type { AlarmView } from '../lib/data'
 import type { Alarm } from '../lib/api'
 import { shell } from '../lib/store'
 import { askConfirm, toast } from '../lib/toast'
+import { useCachedPage } from '../lib/page-cache'
+import { selectByQueryId } from '../lib/query-select'
 import {
   ALARM_STATE_CN, LEVEL_CN, METRIC_CN, METRIC_DIGITS, METRIC_UNIT,
   clock, n, span, stamp, toneOf,
@@ -22,6 +24,8 @@ import {
 /** 读数单位与小数位：风险是 0–1 概率，其余按工程量纲。 */
 const unitOf = (metric: string) => METRIC_UNIT[metric] ?? ''
 const digitsOf = (metric: string) => METRIC_DIGITS[metric] ?? 1
+
+defineOptions({ name: 'AlarmsView' })
 
 type StatusKey = 'all' | 'active' | 'unhandled' | 'acked' | 'recovered'
 type LevelKey = 'all' | 'urgent' | 'major' | 'minor'
@@ -70,6 +74,8 @@ const stats = ref<{ level: AlarmStatistics | null; status: AlarmStatistics | nul
  */
 const load = async (mode: 'full' | 'quiet' = 'full') => {
   if (mode === 'full') loading.value = true
+  cached.markStarted()
+  let ok = false
   try {
     const [payload, level, status] = await Promise.all([
       fetchAlarmViews(100),
@@ -80,10 +86,14 @@ const load = async (mode: 'full' | 'quiet' = 'full') => {
     stats.value = { level, status }
     failed.value = ''
     prune()
+    ok = true
   } catch (error) {
     failed.value = String(error)
   } finally {
     loading.value = false
+    /* 成功续 TTL，失败进短冷却：接口闪断时不会让用户整段 TTL 都卡在错误态 */
+    if (ok) cached.markLoaded()
+    else cached.markFailed()
   }
 }
 
@@ -99,6 +109,52 @@ const prune = () => {
   }
   selected.value = all.value.find((item) => item.id === id) ?? null
 }
+
+/* ---------------- 地址栏与页面缓存 ---------------- */
+
+const queryKey = () => JSON.stringify(route.query)
+let appliedQuery = ''
+
+/** 顶栏铃铛点「最新告警」进来时只有 id；列表已加载就选中它 */
+const selectFromQuery = () => {
+  const found = selectByQueryId(all.value, route.query.id, 'id')
+  if (found && selected.value?.id !== found.id) selected.value = found
+}
+
+/**
+ * 首屏与缓存命中共用：按地址栏还原筛选并取数。
+ * 缓存命中后 onMounted 不再执行，深链（?status= / ?level= / ?id=）必须在这里重放。
+ */
+const applyQuery = async () => {
+  appliedQuery = queryKey()
+  const query = route.query
+  if (typeof query.status === 'string' && ['active', 'unhandled', 'acked', 'recovered'].includes(query.status)) {
+    statusFilter.value = query.status as StatusKey
+  }
+  if (typeof query.level === 'string' && ['urgent', 'major', 'minor'].includes(query.level)) {
+    levelFilter.value = query.level as LevelKey
+  }
+  await load()
+  selectFromQuery()
+}
+
+onMounted(applyQuery)
+
+/**
+ * 地址栏参数变化要重取，其余按路由 meta 里的 30 秒 TTL。
+ * 页面自己改地址栏时（syncQuery）会同步 appliedQuery，避免每次筛选都多打一次接口。
+ */
+const cached = useCachedPage('AlarmsView', {
+  refresh: applyQuery,
+  isStale: () => queryKey() !== appliedQuery,
+})
+
+/* 同路由只改 query（顶栏「最新告警」）不会触发 activated，这里补一条；
+   缓存页失活时 watch 仍在跑，别的页面（健康排行、故障预测）写 `?id=` 不能打开本页抽屉 */
+watch(() => route.query.id, () => {
+  if (!cached.active.value) return
+  selectFromQuery()
+})
 
 const filtered = computed(() => {
   const key = keyword.value.trim().toLowerCase()
@@ -167,6 +223,8 @@ const syncQuery = () => {
   if (statusFilter.value !== 'all') query.status = statusFilter.value
   if (levelFilter.value !== 'all') query.level = levelFilter.value
   if (selected.value) query.id = String(selected.value.id)
+  /* 这一笔是本页自己写的，记下来；否则切走再回来会误判「地址栏变了」而重取一次 */
+  appliedQuery = JSON.stringify(query)
   router.replace({ path: '/alarms', query })
 }
 
@@ -277,29 +335,14 @@ const archivePicked = async () => {
   }
 }
 
-/* 别的标签页处置后，本页跟着刷新；自己正在写的时候不插手，避免把回包结果冲掉 */
+/* 别的标签页处置后，本页跟着刷新；自己正在写、或页面已被缓存挂起时不插手 */
 watch(
   () => shell.alarmRevision,
   () => {
-    if (busy.value) return
+    if (busy.value || !cached.active.value) return
     void load('quiet')
   },
 )
-
-onMounted(async () => {
-  const query = route.query
-  if (typeof query.status === 'string' && ['active', 'unhandled', 'acked', 'recovered'].includes(query.status)) {
-    statusFilter.value = query.status as StatusKey
-  }
-  if (typeof query.level === 'string' && ['urgent', 'major', 'minor'].includes(query.level)) {
-    levelFilter.value = query.level as LevelKey
-  }
-  await load()
-  if (typeof query.id === 'string') {
-    const found = all.value.find((item) => String(item.id) === query.id)
-    if (found) selected.value = found
-  }
-})
 
 /* ---------------- 详情 ---------------- */
 

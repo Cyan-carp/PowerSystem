@@ -39,6 +39,7 @@ An integrated operations platform for renewable-energy assets — monitoring, al
 | --- | --- |
 | 数据接入 | 设备模拟器 → MQTT QoS 1 → EMQX → Go 网关 → TDengine；5 秒采样一次，链路中断后自动补传 |
 | 链路状态 | 区分设备上报中断与平台处理延迟，查看待处理积压、7 天外滞留与历史电量覆盖 |
+| 容量观察 | 演示台展示业务磁盘容量，便于发现空间告急；清理机制的实际生效与验收状态见[当前系统状态](notes/00-当前系统状态.md) |
 | 运行总览 | 全平台 143 台设备的状态分布、实时功率曲线与场站对比，经 WebSocket 秒级推送 |
 | 统计报表 | 可用率与及时性按场站、设备统计并导出 CSV（本地生成）；首次从总览进入复用总览那次计算，不重复请求；切走再回来结果保留，只有「查询 / 刷新」才换数据 |
 | 告警闭环 | 支持阈值与自然规则判警、去重合并、恢复跟踪与值班筛选；AI 解读失败时保留事件事实 |
@@ -56,7 +57,7 @@ An integrated operations platform for renewable-energy assets — monitoring, al
 | 桌面访问 | Windows 客户端复用网站业务，支持托盘显隐、系统通知、原生另存为与连接恢复，并按屏幕物理像素宽度自适应内容密度；完全退出后须重新登录 |
 | 移动访问 | 手机浏览器响应式布局，另提供 Android 客户端（WebView 外壳）；界面与网页同源，网页更新后无需重新发版 |
 | 模型通道 | 按功能展示 5 项模型配置与可查询余额；09/10 兼容网关未接入余额查询并显式标注，详见[专题](notes/01-项目调研规划与开发建设记录/展示业务功能补充/06-模型通道与额度面板/01-模型通道与额度面板.md) |
-| 可追溯发布 | 按风险选择验证与备份，保留批次、镜像来源及回退/前滚依据；操作入口统一 |
+| 可追溯发布 | 按批次记录来源、镜像、实际执行的验证与备份、所有者接受依据及回退/前滚材料 |
 
 ## 技术架构
 
@@ -153,8 +154,10 @@ npm run dev                       # http://127.0.0.1:5173
 | 初次使用平台 | [平台使用手册](notes/03-平台使用运维与二次开发手册/平台使用手册.md) |
 | 修改代码或新增功能 | [平台运维与二次开发手册](notes/03-平台使用运维与二次开发手册/平台运维与二次开发手册.md) |
 | 了解目录划分依据 | [项目目录导航](notes/00-项目目录导航.md) |
+| 让开发 agent 接手或协作 | [AGENTS.md](AGENTS.md) · [Agent 治理入口](agent-governance/README.md) |
 | 按阶段排查遥测离线与队列问题 | [修复专题](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/00-索引·遥测链路可靠性修复.md) · [新对话接续](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/03-跨对话交接/00-TR当前接续入口.md) · [S01交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/01-S01监控与失败状态/04-TR-S01阶段交接.md) · [S02交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/02-S02维护门禁与超时/04-TR-S02阶段交接.md) · [S03交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/03-S03公平调度与可重试机制/04-TR-S03阶段交接.md) · [S04交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/04-S04容量恢复与实时通道/04-TR-S04阶段交接.md) |
 | 查看当前发布、镜像与开关 | [当前系统状态](notes/00-当前系统状态.md)（明细分卷在 `notes/06-当前系统状态/`） |
+| 了解演示数据可丢弃与容量治理要求 | [能力、数据与服务器边界](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) · [项目公共记忆](shared-memory/project-memory.md) |
 | 按阶段阅读源码说明（一至五） | [阶段一](stages/01-data-chain/README.md) · [阶段二](stages/02-backend/README.md) · [阶段三](stages/03-ai-prediction/README.md) · [阶段四](stages/04-frontend/README.md) · [阶段五](stages/05-feishu-notification/README.md) |
 | 按阶段阅读源码说明（六至十） | [阶段六](stages/06-security-recovery/README.md) · [阶段七](stages/07-agent/README.md) · [阶段八](stages/08-agent-rag/README.md) · [阶段九](stages/09-ops-agent/README.md) · [阶段十](stages/10-security-agent/README.md) |
 | 开发 Windows 桌面客户端（阶段十一） | [源码、构建与测试](stages/11-desktop-client/README.md) |
@@ -175,6 +178,8 @@ npm run dev                       # http://127.0.0.1:5173
 ## 数据与使用边界
 
 仓库公开的内容包括源码、配置模板与笔记。`artifacts/` 下的模型、测试账本与截图，以及服务器私有 `.env`、数据卷与签名文件均不随 Git 提供；首次部署须自行生成模型并准备私有配置。演示环境与本文档中的所有数字均来自合成数据。
+
+当前演示环境的合成历史数据，在显著阻碍已授权开发或修复时可以限定范围清除，无须为保留旧数据另做备份或恢复测试；数据库定期清理、容量监视与防满盘仍须作为产品能力实现并定向验证。适用范围与操作边界见[能力、数据与服务器边界](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md)，现场启停和验收状态只看[当前系统状态](notes/00-当前系统状态.md)。
 
 桌面团队包作为独立交付附件分发，不随 Git 源码克隆提供；其连接正式 HTTPS 网站，不具备离线业务能力。当前为内部未签名安装包，不含自动更新，系统通知受 Windows 设置、网络与休眠状态影响。Android 安装包同样使用自签名密钥，构建产物不入库，仅供内部安装。具体已验证范围、证据缺口与版本收尾结论统一见 [当前系统状态](notes/00-当前系统状态.md) 及相应阶段交接。
 
@@ -205,7 +210,8 @@ PowerSystem/
 │   ├── 11-desktop-client/  Windows 桌面客户端
 │   └── 12-android-client/  Android 客户端（WebView 外壳）
 ├── notes/          Obsidian 笔记库（设计、验收、部署日志、手册）
-├── artifacts/      阶段快照与批次证据（不入库，说明见 notes/02-工程规范边界与验收治理/运行产物说明/）
+├── agent-governance/  开发 agent 的工作流、工具和交接模板
+├── artifacts/      阶段快照与批次证据（不入库；本机现存 2026-12 批次，9～11 月已归档，说明见 notes/02-工程规范边界与验收治理/运行产物说明/）
 ├── deploy/         边缘服务器部署配置
 ├── tools/          笔记治理与知识图谱校验
 ├── shared-memory/  跨会话过程记录（不作验收依据）
@@ -241,6 +247,10 @@ Development requirements depend on the selected workflow. The frontend requires 
 **Notes**
 
 All fleet data in this repository is synthetic and must not be used as a basis for real plant operations. Runtime status and enabled capabilities are maintained only on the linked current status page. Source code, configuration templates and notes are public; models, credentials, data volumes and evidence bundles are not. Start from the [current system status](notes/00-当前系统状态.md) and the [project directory guide](notes/00-项目目录导航.md).
+
+Historical synthetic data in the current demo environment may be cleared within an authorized task when preserving it materially blocks development or repair. Scheduled cleanup, capacity monitoring and full-disk prevention remain product requirements; see the [data and server policy](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) for scope and safeguards.
+
+For development-agent onboarding, start with [AGENTS.md](AGENTS.md) and follow the [governance guide](agent-governance/README.md) for solo work, collaboration, tools and handoff templates.
 
 Desktop packages and Android APKs are produced separately from the source repository. The internal Windows package is unsigned, has no automatic updates and requires the online platform; system notification delivery is best effort. Desktop source and development instructions are in [stage eleven](stages/11-desktop-client/README.md).
 

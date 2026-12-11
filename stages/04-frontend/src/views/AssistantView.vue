@@ -25,6 +25,9 @@ import { currentUser } from '../lib/auth'
 import { clock, sessionUpdated } from '../lib/format'
 import { renderAnswer } from '../lib/task-labels'
 import { askConfirm, toast } from '../lib/toast'
+import { pinPage, unpinPage, useCachedPage } from '../lib/page-cache'
+
+defineOptions({ name: 'AssistantView' })
 
 interface Turn {
   localID: string
@@ -505,6 +508,26 @@ const openSource = async (item: RAGSource) => {
 
 /* ---------------- 生命周期 ---------------- */
 
+/**
+ * 只缓存、不自动刷新（TTL 0）：会话与草稿留在页面里就是价值，
+ * 唯一会变的是流式回答——切走不打断，回来直接用同一份 DOM。
+ */
+useCachedPage('AssistantView')
+
+/**
+ * 流式输出期间钉住本页：助手权重 2，窄屏预算只有 3，
+ * 不钉住的话切去任务页就会把正在生成的回答连实例一起淘汰掉。
+ * 结束（成功/失败/取消都算）再解开；卸载时兜底解一次，避免留下死锁。
+ */
+watch(
+  streaming,
+  (on) => {
+    if (on) pinPage('AssistantView')
+    else unpinPage('AssistantView')
+  },
+  { immediate: true },
+)
+
 const restore = async () => {
   let saved = ''
   try {
@@ -525,6 +548,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  unpinPage('AssistantView')
   stopAll()
   attachments.reset()
   closeSource()

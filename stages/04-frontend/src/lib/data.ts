@@ -1,6 +1,7 @@
 /**
  * 组合查询：告警接口只给 device_id，设备编码与名称需要在前端按台账补齐。
  * 真实后端 /devices 的 page_size 上限是 100，这里按页取全量并缓存 60 秒。
+ * 首屏只先取第 1 页拿到 total，其余页并发取：公网单次往返约 430ms，串行翻页会把等待翻倍。
  */
 import { api } from './api'
 import type { Alarm, Device } from './api'
@@ -11,15 +12,22 @@ export interface AlarmView extends Alarm {
   station_code: string
 }
 
+const PAGE_SIZE = 100
+const MAX_PAGES = 20
+const CACHE_TTL_MS = 60_000
+
 let cache: { at: number; rows: Device[] } | null = null
 
 export async function deviceIndex(): Promise<Map<number, Device>> {
-  if (cache && Date.now() - cache.at < 60_000) return new Map(cache.rows.map((item) => [item.id, item]))
-  const rows: Device[] = []
-  for (let page = 1; page <= 20; page += 1) {
-    const payload = await api.devices({ page, pageSize: 100 })
-    rows.push(...payload.list)
-    if (rows.length >= payload.total || !payload.list.length) break
+  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return new Map(cache.rows.map((item) => [item.id, item]))
+  const first = await api.devices({ page: 1, pageSize: PAGE_SIZE })
+  const rows: Device[] = [...first.list]
+  const pages = Math.min(MAX_PAGES, Math.ceil(first.total / PAGE_SIZE))
+  if (pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: pages - 1 }, (_, offset) => api.devices({ page: offset + 2, pageSize: PAGE_SIZE })),
+    )
+    for (const payload of rest) rows.push(...payload.list)
   }
   cache = { at: Date.now(), rows }
   return new Map(rows.map((item) => [item.id, item]))

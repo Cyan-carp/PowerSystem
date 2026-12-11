@@ -66,6 +66,7 @@ type Server struct {
 	// 重算；0 表示不设窗，行为与改动前完全一致。事务内队头复核读同一个值，
 	// 两处必须同源，否则会重演 2026-11-03 的静默丢弃。
 	inboxFloor        atomic.Int64
+	inboxRate         inboxRateState
 	snapshotMu        sync.Mutex
 	modelSwitch       sync.Mutex
 	tdCircuit         dependencyCircuit
@@ -198,6 +199,9 @@ func New(cfg config.Config, db *gorm.DB, redis *redis.Client, td *tdengine.Clien
 	d.GET("/devices", s.demoConsoleDevices)
 	d.GET("/alarms", s.demoConsoleList)
 	d.GET("/inbox-operations", s.demoConsoleInboxOperations)
+	d.POST("/inbox-operations", s.demoConsoleInboxOperations)
+	d.GET("/disk-capacity", s.demoConsoleDiskCapacity)
+	d.POST("/disk-capacity", s.demoConsoleDiskCapacity)
 	d.POST("/alarms", s.demoConsoleCreate)
 	d.GET("/alarms/:id", s.demoConsoleGet)
 	d.POST("/alarms/:id/ack", s.demoConsoleAck)

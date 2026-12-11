@@ -32,19 +32,27 @@ ADDITIONAL_TARGETS = (
     "stages/02-backend/deploy/home-dev/README.md",
     "stages/04-frontend/deploy/observe-telemetry.py",
     "stages/04-frontend/deploy/test_observe_telemetry.py",
-    "artifacts/遥测修复-20261029-r1",
+    # 2026-12-11 迁出：artifacts/遥测修复-20261029-r1 与 artifacts/流程效率-20261028-r1
+    # 已打包至 E:\artifacts-9to11-20261211.7z，本机不再存在，登记见
+    # notes/02-工程规范边界与验收治理/运行产物说明/12-artifacts 2026-09至11月迁出登记.md
     "stages/04-frontend/deploy/frontend-release-backup.py",
     "stages/04-frontend/deploy/test_compatible_release.py",
     ".github/workflows/release-checks.yml",
-    "artifacts/流程效率-20261028-r1",
     "stages/11-desktop-client/README.md",
+    "stages/12-android-client/README.md",
     "README.md",
     "AGENTS.md",
+    # 2026-12-11 迁出：以下 7 项实物已进 U 盘包 E:\artifacts-9to11-20261211.7z，
+    # 代理页保留为“已迁出”占位（migrated），供历史笔记的既有链接继续可解析。
+    # 登记见 notes/02-工程规范边界与验收治理/运行产物说明/12-artifacts 2026-09至11月迁出登记.md
     "artifacts/stage8-agent-rag/server-20261011/evidence/acceptance/browser-quality.json",
     "artifacts/stage8-agent-rag/boundary/bnd-m1-20261011/server-evidence/acceptance-r3/acceptance.json",
     "artifacts/stage8-agent-rag/boundary/bnd-m1-20261011/server-evidence/acceptance-r3/restart.json",
     "artifacts/stage8-agent-rag/boundary/bnd-m1-20261011/server-evidence/acceptance/rollback-check.json",
     "artifacts/stage8-agent-rag/boundary/bnd-m1-20261011/server-evidence/observation.json",
+    "artifacts/遥测修复-20261029-r1",
+    "artifacts/流程效率-20261028-r1",
+    "deploy/README.md",
     "deploy/edge-server/独立云服务器部署/config",
     "deploy/edge-server/独立云服务器部署/scripts/check-backup-space.sh",
     "deploy/edge-server/独立云服务器部署/scripts/install-sftp-receiver.sh",
@@ -177,7 +185,13 @@ def proxy_source(entry: dict[str, object]) -> str:
     repository_yaml = str(repository_url) if repository_url else "null"
     is_dir = (ROOT / path).is_dir()
     ignored = is_ignored(path)
-    if is_dir:
+    if entry.get("migrated"):
+        target_line = (
+            f"- 工作区目标：`{path}`（**2026-12-11 已迁出本机**，实物在 U 盘包 "
+            "`E:\\artifacts-9to11-20261211.7z` 内同名路径；见 "
+            "`notes/02-工程规范边界与验收治理/运行产物说明/12-artifacts 2026-09至11月迁出登记.md`）"
+        )
+    elif is_dir:
         kind = "目录，进入后按文件查看" + ("；按 `.gitignore` 不入库" if ignored else "")
         target_line = f"- 工作区目标：`{entry['relative_path']}`（{kind}）"
     elif ignored:
@@ -257,9 +271,10 @@ def main() -> None:
     entries: list[dict[str, object]] = []
     for path in targets:
         target = ROOT / path
-        if not target.exists():
-            raise FileNotFoundError(path)
-        is_tracked = tracked(path)
+        # 2026-12-11：迁出后实物不在本机，不再中断整批重建，改为生成“已迁出”占位页，
+        # 让历史笔记里按代理页路径写的链接继续可解析。迁移事实只认迁出登记页。
+        migrated = not target.exists()
+        is_tracked = False if migrated else tracked(path)
         proxy = proxy_path(path, old_proxy.get(path))
         entries.append(
             {
@@ -268,6 +283,7 @@ def main() -> None:
                 "relative_path": relative_target(path, proxy),
                 "repository_url": github_url(path) if is_tracked else None,
                 "tracked": is_tracked,
+                "migrated": migrated,
             }
         )
 

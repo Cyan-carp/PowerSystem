@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -99,6 +100,19 @@ class LinkParsingTests(unittest.TestCase):
 
         body = "```text\n[x](missing.md)\n```\n\n行内 `[y](missing2.md)` 示例。\n"
         self.fixture.write("notes/sub/02-note.md", note("# 二", body))
+        self.assertNotIn("broken-link", self.fixture.kinds())
+
+    def test_isolated_inline_target_is_not_a_link(self):
+        """跨行链接留下的孤立 `](目标)` 不能当成本行链接报断链。"""
+
+        self.fixture.write("notes/sub/02-note.md", note("# 二", "说明 ](missing.md)\n"))
+        self.assertNotIn("broken-link", self.fixture.kinds())
+
+    def test_escaped_bracket_in_link_text_resolves(self):
+        """链接文字里的转义 \\] 是字面字符，不能截断有效链接。"""
+
+        self.fixture.write("notes/sub/01-x.md", note("# X"))
+        self.fixture.write("notes/sub/02-note.md", note("# 二", "[文件 \\] 说明](01-x.md)\n"))
         self.assertNotIn("broken-link", self.fixture.kinds())
 
 
@@ -311,6 +325,32 @@ class ParserUnitTests(unittest.TestCase):
     def test_markdown_targets_keep_balanced_parentheses(self):
         self.assertEqual(nl._markdown_targets("![a](图（1）.png)"), ["图（1）.png"])
 
+    def test_isolated_inline_target_is_ignored(self):
+        """没有本行开括号的 `](目标)` 不是行内链接。"""
+
+        self.assertEqual(nl._markdown_targets("说明 ](missing.md)"), [])
+        self.assertEqual(nl.iter_links("说明 ](missing.md)\n"), [])
+
+    def test_escaped_closing_bracket_in_link_text(self):
+        """链接文字里的 \\] 不结束文字；孤立 ](目标) 仍不识别。"""
+
+        self.assertEqual(nl._markdown_targets("[a \\] b](x.md)"), ["x.md"])
+        self.assertEqual(nl._markdown_targets("说明 ](missing.md)"), [])
+        links = nl.iter_links("[a \\] b](x.md)\n")
+        self.assertEqual([(link.target, link.kind) for link in links], [("x.md", "markdown")])
+
+    def test_closed_link_text_is_not_reused(self):
+        """前一个合法链接的 `[` 不能被后面的孤立 `](目标)` 复用。"""
+
+        self.assertEqual(nl._markdown_targets("[a](a.md) ](b.md)"), ["a.md"])
+
+    def test_valid_link_and_image_still_parse(self):
+        """修复不能影响合法行内链接与图片语法。"""
+
+        self.assertEqual(nl._markdown_targets("[a](a.md) ![图](图（1）.png)"), ["a.md", "图（1）.png"])
+        links = nl.iter_links("![图](图（1）.png)\n")
+        self.assertEqual([(link.target, link.image) for link in links], [("图（1）.png", True)])
+
     def test_heading_inline_code_participates_in_slug(self):
         """标题里的行内代码是渲染文字的一部分：`Use pip` 的 slug 是 use-pip。"""
 
@@ -380,12 +420,16 @@ class GitTrackingTests(unittest.TestCase):
     def test_non_ascii_paths_are_not_quoted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            subprocess.run(["git", "config", "core.quotePath", "true"], cwd=root, check=True)
+            # 钩子里跑本测试时，父进程会带 GIT_DIR/GIT_WORK_TREE 等变量，
+            # 子进程的 git init/add 会作用到真实仓库上（既报 pathspec 128，
+            # 又可能改写 core.bare）。用干净环境跑，确保只碰临时目录。
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True, env=env)
+            subprocess.run(["git", "config", "core.quotePath", "true"], cwd=root, check=True, env=env)
             target = root / "deploy" / "独立目录" / "脚本.sh"
             target.parent.mkdir(parents=True)
             target.write_text("x\n", encoding="utf-8")
-            subprocess.run(["git", "add", "--", "deploy/独立目录/脚本.sh"], cwd=root, check=True)
+            subprocess.run(["git", "add", "--", "deploy/独立目录/脚本.sh"], cwd=root, check=True, env=env)
             self.assertIn("deploy/独立目录/脚本.sh", check_notes.git_tracked_files(root))
 
 

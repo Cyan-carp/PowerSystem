@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "project_id": "powersystem",
+  "identity": {
+    "hostname": "powersystem-prod",
+    "capacity_root": "/srv/powersystem-data"
+  },
+  "schedule": {
+    "auto_apply_enabled": false,
+    "auto_apply_pg_enabled": false,
+    "sample_interval_seconds": 60,
+    "normal_maintenance_interval_seconds": 86400,
+    "high_water_dwell_seconds": 600,
+    "high_water_maintenance_interval_seconds": 600
+  },
+  "state": {
+    "state_dir": "/var/lib/powersystem-capacity",
+    "audit_retention_seconds": 31536000,
+    "audit_limit_bytes": 104857600
+  },
+  "budgets": {
+    "round_budget_seconds": 30,
+    "page_size_count": 500,
+    "max_rows_per_round_count": 5000,
+    "max_bytes_per_round_bytes": 8589934592
+  },
+  "docker": {
+    "project_prefix": "powersystem"
+  },
+  "thresholds": {
+    "warning_used_ratio": 0.75,
+    "warning_free_bytes": 42949672960,
+    "critical_used_ratio": 0.85,
+    "critical_free_bytes": 26843545600,
+    "emergency_used_ratio": 0.9,
+    "emergency_free_bytes": 16106127360,
+    "warning_inode_ratio": 0.85,
+    "critical_inode_ratio": 0.9,
+    "emergency_inode_ratio": 0.95,
+    "hysteresis_ratio": 0.05
+  },
+  "retention": {
+    "file_logs": {
+      "duration_seconds": 604800,
+      "limit_bytes": 1073741824,
+      "min_guard_seconds": 86400
+    },
+    "runtime_releases": {
+      "min_versions_count": 2,
+      "duration_seconds": 1209600
+    },
+    "backup_sets": {
+      "min_sets_count": 3,
+      "duration_seconds": 604800
+    },
+    "generated": {
+      "duration_seconds": 604800
+    },
+    "pg_success": {
+      "duration_seconds": 2592000
+    },
+    "pg_quarantined": {
+      "duration_seconds": 7776000
+    },
+    "build_cache": {
+      "idle_seconds": 604800,
+      "limit_bytes": 2147483648
+    },
+    "container_logs": {
+      "max_size_bytes": 20971520,
+      "max_files_count": 5
+    }
+  },
+  "resources": [
+    {
+      "resource_id": "application_logs",
+      "kind": "file_logs",
+      "root": "/var/log/powersystem",
+      "extensions": [".log", ".log.1"]
+    },
+    {
+      "resource_id": "runtime_releases",
+      "kind": "release_assets",
+      "root": "/opt/powersystem/runtime/production-stack/releases"
+    },
+    {
+      "resource_id": "backup_sets",
+      "kind": "backup_sets",
+      "root": "/var/backups/powersystem"
+    },
+    {
+      "resource_id": "simulator_generated",
+      "kind": "simulator_ledger",
+      "root": "/var/lib/docker/volumes/powersystem-stage4_simulator-state/_data"
+    },
+    {
+      "resource_id": "pg_inbox",
+      "kind": "pg_inbox",
+      "root": "/var/lib/docker/volumes/powersystem-stage4_postgres-data/_data"
+    },
+    {
+      "resource_id": "container_logs",
+      "kind": "container_logs",
+      "root": "/var/lib/docker/containers"
+    },
+    {
+      "resource_id": "build_cache",
+      "kind": "build_cache",
+      "root": "/var/lib/docker"
+    }
+  ]
+}

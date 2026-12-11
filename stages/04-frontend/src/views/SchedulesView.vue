@@ -20,6 +20,9 @@ import { downloadArtifact, readArtifactJson } from '../lib/agent-artifacts'
 import { across, clock, METRIC_CN, METRIC_UNIT, n, stamp } from '../lib/format'
 import { askConfirm } from '../lib/toast'
 import { useDeviceChoices } from '../lib/useDeviceChoices'
+import { useCachedPage } from '../lib/page-cache'
+
+defineOptions({ name: 'SchedulesView' })
 
 const list = ref<Schedule[]>([])
 const taskPanel = ref<'tasks' | 'runs'>('tasks')
@@ -68,19 +71,29 @@ const flash = (text: string) => {
 
 const load = async () => {
   loading.value = true
+  cached.markStarted()
+  let ok = false
   try {
     const [board, stationPayload] = await Promise.all([api.schedules(), api.stations()])
     list.value = board.list
     runs.value = board.runs
     stations.value = stationPayload.list
     failed.value = ''
+    ok = true
   } catch (error) {
     failed.value = String(error)
   } finally {
     loading.value = false
+    if (ok) cached.markLoaded()
+    else cached.markFailed()
   }
 }
 onMounted(load)
+
+/* 缓存命中回来按路由 meta 的 120 秒 TTL 静默刷新；表单草稿与预演结果都留在页面里 */
+const cached = useCachedPage('SchedulesView', {
+  refresh: load,
+})
 
 const STATUS_CN: Record<string, string> = { active: '运行中', paused: '已暂停', cancelled: '已取消' }
 const statusTone = (status: string) => (status === 'active' ? 'ok' : status === 'paused' ? 'warn' : 'idle')
@@ -318,7 +331,8 @@ const bjInput = (ms: number) => {
   return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}T${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`
 }
 
-const previewOpen = ref(sessionStorage.getItem('sched-preview-open') === '1')
+/* 试算板默认展开：它是这一页唯一的动作入口，收起后只剩空白表头和一行标题，新用户找不到 */
+const previewOpen = ref(sessionStorage.getItem('sched-preview-open') !== '0')
 const thresholdExamples: Record<RulePreviewInput['metric'], [number, number]> = {
   temperature: [40, 35], power: [110, 100], voltage: [430, 420], current: [180, 170],
 }

@@ -1,0 +1,18 @@
+{
+  "postgres": null,
+  "tdengine": null,
+  "simulator": null,
+  "restore_volumes": null,
+  "emqx_data": null,
+  "tdengine_logs": null,
+  "rag_qdrant": null,
+  "other_volumes": null,
+  "container_logs": null,
+  "images_cache": null,
+  "other_docker": null,
+  "backups": null,
+  "project": null,
+  "containerd": null,
+  "incoming": null,
+  "other_files": null
+}

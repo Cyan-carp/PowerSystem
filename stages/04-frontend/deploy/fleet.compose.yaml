@@ -1,11 +1,19 @@
 # Append to the current full production stack; never use as a standalone stack.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   api:
+    logging: *project-logging
     environment:
       FLEET_CONFIG_PATH: /run/powersystem-fleet/fleet.json
     volumes:
       - ${POWERSYSTEM_FLEET_FILE:?set immutable fleet manifest path}:/run/powersystem-fleet/fleet.json:ro
   simulator:
+    logging: *project-logging
     command:
       - --broker
       - emqx

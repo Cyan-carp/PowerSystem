@@ -1,9 +1,18 @@
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 name: powersystem-restore
 
 services:
   emqx-restore:
+    logging: *project-logging
     profiles: [agent-restore]
-    image: emqx:5.8.8
+    mem_limit: 512m
+    cpus: "1.5"
+    image: ${POWERSYSTEM_RESTORE_EMQX_IMAGE:-disabled}
     hostname: emqx-restore
     environment:
       EMQX_NODE_NAME: emqx@emqx-restore
@@ -13,8 +22,11 @@ services:
       timeout: 5s
       retries: 24
   restore-api:
+    logging: *project-logging
     profiles: [agent-restore]
-    image: ${V2M2_RESTORE_API_IMAGE:-powersystem-stage4-api}
+    mem_limit: 512m
+    cpus: "1.5"
+    image: ${POWERSYSTEM_RESTORE_API_IMAGE:-disabled}
     environment:
       HTTP_ADDR: 0.0.0.0:8080
       MQTT_BROKER: tcp://emqx-restore:1883
@@ -38,7 +50,7 @@ services:
       AGENT_SERVICE_TOKEN_FILE: /run/secrets/restore_agent_token
     secrets: [restore_agent_token]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ping"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/live"]
       # A large restored business database can need more than one minute for
       # startup migration checks. This grace applies only to the isolated API.
       start_period: 180s
@@ -46,13 +58,19 @@ services:
       timeout: 3s
       retries: 36
   redis:
-    image: redis:7.4.5-alpine
+    logging: *project-logging
+    mem_limit: 256m
+    cpus: "1.5"
+    image: ${POWERSYSTEM_RESTORE_REDIS_IMAGE:-disabled}
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     volumes: ["redis-restore-data:/data"]
   postgres:
-    image: postgres:17.6
+    logging: *project-logging
+    mem_limit: 1536m
+    cpus: "1.5"
+    image: ${POWERSYSTEM_RESTORE_POSTGRES_IMAGE:-disabled}
     environment:
       POSTGRES_DB: powersystem
       POSTGRES_USER: powersystem
@@ -66,7 +84,10 @@ services:
       retries: 24
 
   tdengine:
-    image: tdengine/tsdb:3.4.2.8
+    logging: *project-logging
+    mem_limit: 1024m
+    cpus: "1.5"
+    image: ${POWERSYSTEM_RESTORE_TDENGINE_IMAGE:-disabled}
     environment:
       TAOS_ROOT_PASSWORD: ${TDENGINE_ROOT_PASSWORD:?set TDENGINE_ROOT_PASSWORD}
     volumes:
@@ -78,11 +99,25 @@ services:
       timeout: 5s
       retries: 18
 
+  qdrant-restore:
+    logging: *project-logging
+    profiles: [rag-restore]
+    mem_limit: 3g
+    cpus: "2"
+    image: ${POWERSYSTEM_RESTORE_QDRANT_IMAGE:-disabled}
+    volumes:
+      - qdrant-restore-data:/qdrant/storage
+
 volumes:
   redis-restore-data:
   postgres-restore-data:
   tdengine-restore-data:
+  qdrant-restore-data:
 
 secrets:
   restore_agent_token:
     file: ${V2M2_RESTORE_SERVICE_TOKEN:-/dev/null}
+
+networks:
+  default:
+    internal: true

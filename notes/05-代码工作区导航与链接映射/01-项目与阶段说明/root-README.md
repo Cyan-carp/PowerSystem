@@ -4,7 +4,7 @@ tags:
   - 工作区导航
 status: 现行
 scope: 跨版本
-updated: 2026-11-22
+updated: 2026-12-08
 workspace_path: "README.md"
 relative_path: "../../../README.md"
 repository_url: "https://github.com/Cyan-carp/PowerSystem/blob/main/README.md"

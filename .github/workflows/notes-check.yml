@@ -5,6 +5,7 @@ on:
     paths:
       - "notes/**"
       - "shared-memory/**"
+      - "agent-governance/**/*.md"
       - "tools/note-governance/**"
       - "tools/note-graph/**"
       - "README.md"
@@ -18,6 +19,7 @@ on:
     paths:
       - "notes/**"
       - "shared-memory/**"
+      - "agent-governance/**/*.md"
       - "tools/note-governance/**"
       - "tools/note-graph/**"
       - "README.md"

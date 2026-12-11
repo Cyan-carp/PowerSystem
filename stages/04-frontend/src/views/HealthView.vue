@@ -9,6 +9,10 @@ import DonutGauge from '../components/DonutGauge.vue'
 import { api } from '../lib/api'
 import type { HealthBoard, HealthRow, StationRow } from '../lib/api'
 import { HEALTH_STATE_CN, LEVEL_CN, TELEMETRY_STATE_CN, clockMs, healthBasis, healthBasisShort, n, stamp, toneOf } from '../lib/format'
+import { useCachedPage } from '../lib/page-cache'
+import { selectByQueryId } from '../lib/query-select'
+
+defineOptions({ name: 'HealthView' })
 
 const route = useRoute()
 const router = useRouter()
@@ -37,19 +41,35 @@ const selected = ref<HealthRow | null>(null)
 
 const load = async () => {
   loading.value = true
+  cached.markStarted()
+  let ok = false
   try {
     const [health, stationPayload] = await Promise.all([api.healthDevices(), api.stations()])
     board.value = health
     stations.value = stationPayload.list
     failed.value = ''
+    ok = true
   } catch (error) {
     failed.value = String(error)
   } finally {
     loading.value = false
+    if (ok) cached.markLoaded()
+    else cached.markFailed()
   }
 }
 
 onMounted(load)
+
+/* 缓存命中回来按路由 meta 的 120 秒 TTL 静默刷新；筛选与抽屉按地址栏还原 */
+const cached = useCachedPage('HealthView', {
+  refresh: load,
+  /* 从缓存回来时重放地址栏：失活期间地址栏可能已被别的页面改过，
+     只有以「此刻的地址栏」为准，才不会带着别的页面的 id 或筛选回到本页。 */
+  onShow: () => {
+    applyQuery()
+    applySelection()
+  },
+})
 
 /* 筛选状态写进地址栏，刷新与分享都能还原 */
 const applyQuery = () => {
@@ -62,15 +82,21 @@ applyQuery()
 watch(
   () => route.query,
   () => {
+    /* 缓存页失活时仍在跑，别的页面改地址栏不该动本页的筛选 */
+    if (!cached.active.value) return
     applyQuery()
     page.value = 1
   },
 )
 watch([stateFilter, keyword], () => {
+  if (!cached.active.value) return
   page.value = 1
   const query: Record<string, string> = {}
   if (stateFilter.value !== 'all') query.state = stateFilter.value
   if (keyword.value.trim()) query.q = keyword.value.trim()
+  /* 抽屉的 id 不是筛选条件：改筛选不能顺手把它抹掉，否则刷新后抽屉打不开 */
+  const id = route.query.id
+  if (typeof id === 'string' && id) query.id = id
   router.replace({ query })
 })
 
@@ -208,13 +234,15 @@ const closeDrawer = () => {
   delete query.id
   router.replace({ query })
 }
+/* 地址栏的 id 是抽屉的唯一来源：没有 id 或行已被换掉就是关着 */
+const applySelection = () => {
+  selected.value = selectByQueryId(allRows.value, route.query.id, 'device_id')
+}
 watch(
   () => [board.value, route.query.id] as const,
   () => {
-    const id = Number(route.query.id)
-    if (!id) return
-    const hit = allRows.value.find((row) => row.device_id === id)
-    if (hit) selected.value = hit
+    if (!cached.active.value) return
+    applySelection()
   },
 )
 </script>

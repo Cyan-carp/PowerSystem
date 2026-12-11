@@ -11,6 +11,10 @@ import type { Prediction, PredictionRow, StationRow } from '../lib/api'
 import { FEATURE_CN, FEATURE_UNIT } from '../lib/data'
 import { n, pct, stamp, timeOf } from '../lib/format'
 import { shortVersion } from '../lib/version'
+import { useCachedPage } from '../lib/page-cache'
+import { selectByQueryId } from '../lib/query-select'
+
+defineOptions({ name: 'PredictionsView' })
 
 const route = useRoute()
 const router = useRouter()
@@ -73,6 +77,8 @@ let detailRequest = 0
 
 const load = async () => {
   loading.value = true
+  cached.markStarted()
+  let ok = false
   try {
     const [predictionPayload, stationPayload] = await Promise.all([
       api.predictions(1, 100),
@@ -81,13 +87,26 @@ const load = async () => {
     rows.value = predictionPayload.list
     stations.value = stationPayload.list
     failed.value = ''
+    ok = true
   } catch (error) {
     failed.value = String(error)
   } finally {
     loading.value = false
+    if (ok) cached.markLoaded()
+    else cached.markFailed()
   }
 }
 onMounted(load)
+
+/* 缓存命中回来按路由 meta 的 120 秒 TTL 静默刷新；页签/筛选/抽屉由地址栏负责还原 */
+const cached = useCachedPage('PredictionsView', {
+  refresh: load,
+  /* 失活期间地址栏可能已被别的页面改过，回来时以此刻的地址栏为准 */
+  onShow: () => {
+    applyQuery()
+    applySelection()
+  },
+})
 
 /** 页签、筛选条件、抽屉都写进 URL；刷新后回到同一屏，不再靠组件内部状态记忆 */
 const writeQuery = () => {
@@ -108,11 +127,14 @@ applyQuery()
 watch(
   () => route.query,
   () => {
+    /* 缓存页失活时 watch 仍在跑，别的页面改地址栏不该动本页的筛选 */
+    if (!cached.active.value) return
     applyQuery()
     page.value = 1
   },
 )
 watch([riskFilter, keyword], () => {
+  if (!cached.active.value) return
   page.value = 1
   writeQuery()
 })
@@ -231,17 +253,20 @@ const closeDrawer = () => {
   detail.value = null
   writeQuery()
 }
+/* 地址栏的 id 是抽屉的唯一来源；换行时才补详情，避免每次激活都多打一次接口 */
+const applySelection = () => {
+  const hit = selectByQueryId(rows.value, route.query.id, 'device_id')
+  if (hit === selected.value) return
+  selected.value = hit
+  detail.value = null
+  detailError.value = ''
+  if (hit) void loadDetail(hit.device_id)
+}
 watch(
   () => [rows.value, route.query.id] as const,
   () => {
-    const id = Number(route.query.id)
-    /* 质量页没有设备抽屉，带 id 的深链在质量页上不弹出来 */
-    if (!id) return
-    const hit = rows.value.find((row) => row.device_id === id)
-    if (hit) {
-      selected.value = hit
-      void loadDetail(hit.device_id)
-    }
+    if (!cached.active.value) return
+    applySelection()
   },
 )
 </script>

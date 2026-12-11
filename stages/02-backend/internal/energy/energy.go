@@ -338,6 +338,16 @@ MIN(CASE WHEN day=? AND segments_count>0 THEN updated_at END) FROM energy_daily`
 	if err := db.WithContext(ctx).Raw(`SELECT MIN(ts_ms) FROM telemetry_inbox WHERE processed_at IS NOT NULL AND (business_state='success' OR business_state IS NULL)`).Row().Scan(&first); err != nil {
 		return Summary{}, err
 	}
+	// The retained aggregate remains authoritative after raw-detail retention.
+	// Use its first contributing BJT day as the stable historical lower bound;
+	// an entirely empty database still returns an empty summary.
+	var aggregateStart sql.NullInt64
+	if err := db.WithContext(ctx).Raw(`SELECT (extract(epoch FROM (MIN(day)::timestamp AT TIME ZONE 'Asia/Shanghai'))*1000)::bigint FROM energy_daily WHERE segments_count>0`).Row().Scan(&aggregateStart); err != nil {
+		return Summary{}, err
+	}
+	if aggregateStart.Valid && (!first.Valid || aggregateStart.Int64 < first.Int64) {
+		first = aggregateStart
+	}
 	if !first.Valid {
 		return Summary{}, nil
 	}

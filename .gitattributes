@@ -2,6 +2,20 @@
 *.sql text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+# 主机脚本以 blob 的 LF 为准。core.autocrlf=true 会把 .py 检出成 CRLF，
+# 使工作区文件与服务器上同一文件哈希必然不一致，每次核对都要重新解释；
+# 直接 scp 工作区副本还会让 shebang 带 \r 而无法执行。
+*.py text eol=lf
+# 前端源文件同理：.vue/.ts 是发布 overlay 的来源，工作区 CRLF 会让上传前必须
+# 归一，也使服务器构建与仓库快照无法逐字节核对。
+*.vue text eol=lf
+*.ts text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+# 笔记与文档同理：仓库内 .md 数量最大，工作区 CRLF 会让同一份内容在不同机器上
+# 检出不同字节，逐字节核对与跨机比对都要先归一。
+*.md text eol=lf
 deploy/edge-server/独立云服务器部署/config/* text eol=lf
 deploy/edge-server/独立云服务器部署/scripts/*.py text eol=lf
 deploy/edge-server/独立云服务器部署/scripts/**/*.py text eol=lf

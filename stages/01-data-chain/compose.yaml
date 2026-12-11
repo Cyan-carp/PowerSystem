@@ -1,5 +1,12 @@
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   emqx:
+    logging: *project-logging
     image: emqx:5.8.8
     hostname: node1.emqx.com
     environment:
@@ -16,6 +23,7 @@ services:
     restart: unless-stopped
 
   tdengine:
+    logging: *project-logging
     image: tdengine/tsdb:3.4.2.8
     environment:
       TAOS_ROOT_PASSWORD: ${TDENGINE_ROOT_PASSWORD:?Set TDENGINE_ROOT_PASSWORD in .env}

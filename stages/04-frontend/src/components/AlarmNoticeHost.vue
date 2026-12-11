@@ -24,8 +24,8 @@ import { LEVEL_CN, METRIC_CN } from '../lib/format'
 
 <style scoped>
 .alarm-notices { position: fixed; right: 24px; bottom: 24px; z-index: 1200; display: grid; gap: 12px; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
-.alarm-notice { border: 1px solid var(--line); border-left: 3px solid var(--warning, #ba762c); border-radius: 12px; background: var(--surface, #fff); padding: 16px 18px; color: var(--ink); box-shadow: 0 8px 24px #00000012; font-size: 13px; }
-.alarm-notice.urgent { border-left-color: var(--danger, #bb4b3e); }
+.alarm-notice { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 12px; background: var(--card); padding: 16px 18px; color: var(--ink); box-shadow: 0 8px 24px #00000012; font-size: 13px; }
+.alarm-notice.urgent { border-left-color: var(--bad); }
 .notice-title { display: flex; align-items: center; gap: 8px; }
 .notice-title strong { font-size: 14px; }
 .notice-close { margin-left: auto; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; padding: 4px; }

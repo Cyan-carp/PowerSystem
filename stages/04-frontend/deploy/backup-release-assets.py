@@ -25,27 +25,82 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def save_image(image, destination):
-    inspected = json.loads(subprocess.check_output(['docker', 'image', 'inspect', image]))[0]
-    if inspected['Id'] != image:
-        raise ValueError('backup_image_identity_changed')
-    subprocess.run(['docker', 'image', 'save', '--output', str(destination), image],
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    # Docker's image ID is the SHA-256 of the saved config JSON.
-    with tarfile.open(destination, 'r:') as archive:
+def verify_saved_image(path, expected):
+    """Verify the full OCI descriptor graph, not just one config digest.
+
+    Docker's image ID is not interchangeable with the config digest, and a
+    single manifest/config pair does not prove that every referenced layer was
+    saved intact. Walk index -> manifests -> config/layers, bind sizes and
+    content hashes, and require one compatibility manifest for the saved image.
+    """
+    expected = str(expected)
+    if not re.fullmatch(r'sha256:[0-9a-f]{64}', expected):
+        raise ValueError('backup_image_digest_required')
+    with tarfile.open(path, 'r:') as archive:
+        members = archive.getmembers()
+        if len({member.name for member in members}) != len(members):
+            raise ValueError('saved_image_duplicate_members')
         entries = json.load(archive.extractfile('manifest.json'))
         if len(entries) != 1:
-            raise ValueError('backup_image_archive_ambiguous')
-        config = archive.extractfile(entries[0]['Config']).read()
-    saved = json.loads(config)
-    if (saved.get('rootfs', {}).get('diff_ids') != inspected.get('RootFS', {}).get('Layers') or
-            saved.get('config', {}).get('Labels') != inspected.get('Config', {}).get('Labels') or
-            saved.get('config', {}).get('Entrypoint') != inspected.get('Config', {}).get('Entrypoint') or
-            saved.get('config', {}).get('Cmd') != inspected.get('Config', {}).get('Cmd')):
-        raise ValueError('backup_image_archive_config_mismatch')
-    return {'image': image, 'file': destination.name,
-            'bytes': destination.stat().st_size, 'sha256': digest(destination),
-            'saved_config_sha256': hashlib.sha256(config).hexdigest()}
+            raise ValueError('saved_image_ambiguous')
+        index = json.load(archive.extractfile('index.json'))
+        roots = index.get('manifests', [])
+        if len(roots) != 1 or roots[0].get('digest') != expected:
+            raise ValueError('saved_image_root_binding_changed')
+        seen = {}
+        documents = {}
+
+        def walk(row, depth=0):
+            value = row.get('digest')
+            if depth > 20 or not isinstance(value, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', value):
+                raise ValueError('saved_image_descriptor_invalid')
+            if value in seen:
+                if seen[value] != row.get('size'):
+                    raise ValueError('saved_image_descriptor_size_changed')
+                return
+            name = 'blobs/sha256/' + value[7:]
+            member = archive.getmember(name)
+            if not member.isfile() or member.size != row.get('size'):
+                raise ValueError('saved_image_blob_size_changed')
+            content_hash = hashlib.sha256()
+            with archive.extractfile(member) as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b''):
+                    content_hash.update(block)
+            if 'sha256:' + content_hash.hexdigest() != value:
+                raise ValueError('saved_image_blob_hash_changed')
+            seen[value] = member.size
+            media = row.get('mediaType', '')
+            if 'image.index.' in media or 'image.manifest.' in media:
+                obj = json.load(archive.extractfile(member))
+                documents[value] = obj
+                for child in obj.get('manifests', []):
+                    walk(child, depth + 1)
+                for child in [obj.get('config'), obj.get('subject')] + obj.get('layers', []):
+                    if child:
+                        walk(child, depth + 1)
+
+        walk(roots[0])
+        compatibility = entries[0]
+        matching = [document for document in documents.values() if 'config' in document and
+                    'blobs/sha256/' + document['config']['digest'][7:] == compatibility['Config'] and
+                    ['blobs/sha256/' + row['digest'][7:] for row in document['layers']] == compatibility['Layers']]
+        if len(matching) != 1:
+            raise ValueError('saved_image_compatibility_manifest_changed')
+        config_member = archive.getmember(compatibility['Config'])
+        config_bytes = archive.extractfile(config_member).read()
+        config = json.loads(config_bytes)
+        if config.get('os') != 'linux' or config.get('architecture') != 'amd64':
+            raise ValueError('saved_image_platform_changed')
+        return {'saved_root_digest': expected, 'verified_blob_count': len(seen),
+                'saved_config_sha256': matching[0]['config']['digest'][7:]}
+
+
+def save_image(image, destination):
+    subprocess.run(['docker', 'image', 'save', '--output', str(destination), image],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    verified = verify_saved_image(destination, image)
+    return {'image': image, 'file': destination.name, 'bytes': destination.stat().st_size,
+            'sha256': digest(destination), **verified}
 
 
 def capture_manual_api(target, image):

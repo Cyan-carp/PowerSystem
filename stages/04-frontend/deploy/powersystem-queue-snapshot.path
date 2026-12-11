@@ -1,0 +1,8 @@
+[Unit]
+Description=PowerSystem on-demand ingest queue requests
+
+[Path]
+PathExists=/run/powersystem-observation-requests/queue-snapshot.request
+
+[Install]
+WantedBy=paths.target

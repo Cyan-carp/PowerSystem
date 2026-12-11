@@ -1,0 +1,16 @@
+[Unit]
+Description=PowerSystem read-only disk breakdown snapshot
+RequiresMountsFor=/srv/powersystem-data
+ConditionPathExists=/run/powersystem-observation-requests/disk-breakdown.request
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/powersystem
+ExecStart=/usr/bin/python3 /opt/powersystem/stages/04-frontend/deploy/run-observation-sample.py disk-breakdown
+ExecStopPost=-/usr/bin/rm -f /run/powersystem-observation-requests/disk-breakdown.request
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=390s

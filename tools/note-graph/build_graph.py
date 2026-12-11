@@ -326,11 +326,24 @@ def main() -> None:
         **payload,
     }
     compact = dumps(data)
-    (SITE / "graph-data.json").write_text(compact + "\n", encoding="utf-8", newline="\n")
     template = (SITE / "template.html").read_text(encoding="utf-8")
     if "__DATA__" not in template:
         raise RuntimeError("template.html is missing __DATA__ placeholder")
-    (SITE / "index.html").write_text(template.replace("__DATA__", compact), encoding="utf-8", newline="\n")
+    outputs = {
+        SITE / "graph-data.json": compact + "\n",
+        SITE / "index.html": template.replace("__DATA__", compact),
+    }
+    if "--check" in sys.argv[1:]:
+        # 只比对不写：提交里的图谱过期时必须以非零退出，否则“生成物一致”只是个说法。
+        stale = [path.name for path, want in outputs.items()
+                 if not path.is_file() or path.read_text(encoding="utf-8") != want]
+        if stale:
+            print("graph is stale: " + ", ".join(stale) + " (run build_graph.py)", file=sys.stderr)
+            raise SystemExit(1)
+        print(f"graph is current: notes={len(nodes)} edges={len(edges)} broken={len(broken)}")
+        return
+    for path, want in outputs.items():
+        path.write_text(want, encoding="utf-8", newline="\n")
     print(f"generated graph: notes={len(nodes)} edges={len(edges)} broken={len(broken)}")
 
 

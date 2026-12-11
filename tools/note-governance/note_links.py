@@ -179,6 +179,35 @@ def iter_links(text: str) -> list[Link]:
     return links
 
 
+def _is_escaped(line: str, index: int) -> bool:
+    """True when the character at `index` is preceded by an odd backslash run."""
+
+    backslashes = 0
+    index -= 1
+    while index >= 0 and line[index] == "\\":
+        backslashes += 1
+        index -= 1
+    return backslashes % 2 == 1
+
+
+def _inline_opener(line: str, close: int) -> int:
+    """The `[` matched by the `]` at `close`, or -1 when there is none.
+
+    A bare `](target)` has no opening bracket on this line and is not a link.
+    Nested square brackets are not supported (see README), so any earlier
+    unescaped `]` means the candidate opener already closed. An escaped `\\]`
+    inside the link text is a literal character and does not close it.
+    """
+
+    opener = line.rfind("[", 0, close)
+    if opener < 0 or _is_escaped(line, opener):
+        return -1
+    for index in range(opener + 1, close):
+        if line[index] == "]" and not _is_escaped(line, index):
+            return -1
+    return opener
+
+
 def _inline_links(line: str) -> list[tuple[bool, str]]:
     """`](...)` targets with balanced parentheses, plus whether it is an image."""
 
@@ -189,7 +218,12 @@ def _inline_links(line: str) -> list[tuple[bool, str]]:
         if index < 0:
             return targets
         # `!` 在 `[` 之前，不在 `]` 之前：从 `]` 向前找配对的 `[` 再判断。
-        opener = line.rfind("[", 0, index)
+        opener = _inline_opener(line, index)
+        if opener < 0:
+            # 孤立的 `](target)`（例如跨行链接的下一行）没有本行的开括号，
+            # 不能当作行内链接；继续找后面的 `](`。
+            start = index + 2
+            continue
         image = opener > 0 and line[opener - 1] == "!"
         cursor, depth = index + 2, 1
         if cursor < len(line) and line[cursor] == "<":

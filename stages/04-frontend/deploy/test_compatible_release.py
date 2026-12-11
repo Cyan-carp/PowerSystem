@@ -86,6 +86,10 @@ class AdmissionTests(unittest.TestCase):
     def config(self):
         old = {'services': {'api': {'image': self.old_image, 'environment': {'WRITE': 'false'}},
                             'frontend': {'image': self.old_image}}, 'volumes': {'data': {'name': 'data'}}}
+        # A frozen candidate carries the bounded-log defaults injected at freeze time
+        # (2026-12-07). The fixture must look like one, or the tier comparison rejects
+        # a change that never exists in production.
+        ps.persist_compose_defaults(old)
         previous = ps.release('parent-r1')
         ps.write(previous/'private/compose.json', old)
         ps.write(previous/'private/origin-args.json', ['compose'])

@@ -22,6 +22,7 @@ import {
 import { resetModelBoard, startModelPolling, topbarBalance, topbarTone } from './lib/model-usage'
 import { theme, toggleTheme } from './lib/theme'
 import { guides, guideVersion } from './lib/page-guide'
+import { activeNames, bindPageScroller, resetPageCache } from './lib/page-cache'
 import { icpNotice } from './lib/site'
 import { toast } from './lib/toast'
 
@@ -86,6 +87,9 @@ const clockText = computed(() =>
 
 const keyword = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
+/** 页面滚动容器：滚动位置由 lib/page-cache 按页面名存取，KeepAlive 本身不恢复它 */
+const pageScroller = ref<HTMLElement | null>(null)
+watch(pageScroller, (el) => bindPageScroller(el))
 
 const submitSearch = () => {
   const value = keyword.value.trim()
@@ -208,6 +212,8 @@ const boot = () => {
 
 const halt = () => {
   booted = false
+  /* 缓存白名单是模块级单例，登出必须清掉：否则下一任账号会继承上一轮的「首次打开时间」 */
+  resetPageCache()
   if (timer) {
     window.clearInterval(timer)
     timer = undefined
@@ -274,10 +280,10 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="rail-foot">
-        <!-- 演示告警台是独立静态页，走整页跳转而不是路由，避免进 SPA 的历史栈 -->
-        <a href="/demo/" class="rail-btn" style="text-decoration: none" title="演示告警台">
+        <!-- 运行观测台是独立静态页，走整页跳转而不是路由，避免进 SPA 的历史栈 -->
+        <a href="/demo/" class="rail-btn" style="text-decoration: none" title="运行观测台">
           <Icon name="bolt" :size="20" />
-          <span class="rail-tip">演示台</span>
+          <span class="rail-tip">观测台</span>
         </a>
       </div>
     </aside>
@@ -470,9 +476,15 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <main class="page">
+      <main ref="pageScroller" class="page">
         <div class="page-inner">
-          <RouterView />
+          <!-- 页面级缓存：白名单由 lib/page-cache 维护，不设 max（淘汰只走注册表，
+               两套 LRU 并存会让注册表留下已被 Vue 销毁的条目） -->
+          <RouterView v-slot="{ Component }">
+            <KeepAlive :include="activeNames">
+              <component :is="Component" />
+            </KeepAlive>
+          </RouterView>
         </div>
 
         <!-- 备案信息随内容流：滚到底看得到，往上滚自然滑出视口（助手页与关于页不重复挂） -->
@@ -536,7 +548,7 @@ onBeforeUnmount(() => {
             </RouterLink>
             <a href="/demo/" class="msheet-item">
               <Icon name="bolt" :size="20" :stroke="1.9" />
-              <span>演示台</span>
+              <span>观测台</span>
             </a>
             <RouterLink to="/settings/account" class="msheet-item" @click="moreOpen = false">
               <Icon name="settings" :size="20" :stroke="1.9" />

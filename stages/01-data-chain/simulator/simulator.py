@@ -309,6 +309,15 @@ class Ledger:
         self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS generated (device_id TEXT NOT NULL, seq INTEGER NOT NULL, ts_ms INTEGER NOT NULL, payload TEXT NOT NULL, fault_active INTEGER NOT NULL, PRIMARY KEY(device_id, seq))")
         self.db.execute("CREATE TABLE IF NOT EXISTS outbox (device_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(device_id, seq))")
+        # Index creation on a populated legacy ledger requires a separate stopped
+        # maintenance step; never run a full index build during simulator startup.
+        if self.db.execute("SELECT 1 FROM generated LIMIT 1").fetchone() is None:
+            self.db.execute("CREATE INDEX IF NOT EXISTS generated_retention_idx ON generated(ts_ms,device_id,seq)")
+
+    def maintain_generated(self, *, days: int = 7, batch: int = 500) -> dict:
+        from ledger_maintenance import maintain_connection
+        with self.lock:
+            return maintain_connection(self.db, days=days, batch=batch)
 
     def start_ms(self) -> int:
         with self.lock:
@@ -319,10 +328,21 @@ class Ledger:
             self.db.execute("INSERT INTO meta(key,value) VALUES('start_ms',?)", (str(value),))
             return value
 
+    def _watermark_key(self, device_id: str) -> str:
+        return "seq_watermark:" + device_id
+
     def next_seq(self, device_id: str) -> int:
+        # The watermark persists across generated-row pruning. MAX(seq) remains
+        # a compatibility fallback for old databases that predate the key.
         with self.lock:
-            row = self.db.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM generated WHERE device_id=?", (device_id,)).fetchone()
-            return int(row[0])
+            generated_max = int(self.db.execute("SELECT COALESCE(MAX(seq), -1) FROM generated WHERE device_id=?", (device_id,)).fetchone()[0])
+            outbox_max = int(self.db.execute("SELECT COALESCE(MAX(seq), -1) FROM outbox WHERE device_id=?", (device_id,)).fetchone()[0])
+            candidate = max(generated_max, outbox_max) + 1
+            row = self.db.execute("SELECT value FROM meta WHERE key=?", (self._watermark_key(device_id),)).fetchone()
+            if row is None:
+                self.db.execute("INSERT INTO meta(key,value) VALUES(?,?)", (self._watermark_key(device_id), str(candidate)))
+                return candidate
+            return max(candidate, int(row[0]))
 
     def add(self, device_id: str, seq: int, ts_ms: int, payload: str, fault_active: bool) -> None:
         with self.lock:
@@ -330,6 +350,10 @@ class Ledger:
             try:
                 self.db.execute("INSERT INTO generated VALUES (?,?,?,?,?)", (device_id, seq, ts_ms, payload, int(fault_active)))
                 self.db.execute("INSERT INTO outbox VALUES (?,?,?)", (device_id, seq, payload))
+                key = self._watermark_key(device_id)
+                row = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+                watermark = max(int(row[0]), seq + 1) if row is not None else seq + 1
+                self.db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (key, str(watermark)))
                 self.db.execute("COMMIT")
             except Exception:
                 self.db.execute("ROLLBACK")
@@ -778,9 +802,15 @@ def main() -> int:
     parser.add_argument("--shared-client-id", default=DEFAULT_SHARED_CLIENT_ID)
     parser.add_argument("--mqtt-user")
     parser.add_argument("--mqtt-password")
+    parser.add_argument("--generated-retention-days", type=int, default=7)
+    parser.add_argument("--generated-maintenance-seconds", type=int, default=86400)
+    parser.add_argument("--generated-retention-enabled", action="store_true",
+                        help="explicitly enable bounded generated cleanup in continuous mode")
     args = parser.parse_args()
     if args.samples < 1 or args.interval_seconds <= 0 or args.time_scale <= 0:
         parser.error("samples, interval-seconds, and time-scale must be positive")
+    if args.generated_retention_days < 1 or args.generated_maintenance_seconds < 1:
+        parser.error("generated retention and maintenance interval must be positive")
     if not math.isfinite(args.daylight_loop_minutes) or args.daylight_loop_minutes < 0:
         parser.error("daylight-loop-minutes must be nonnegative and finite")
     if args.precursor_minutes < 0:
@@ -790,6 +820,11 @@ def main() -> int:
         parser.error("daylight-loop-minutes requires continuous mode")
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
+    from ledger_maintenance import LedgerLease
+    import atexit
+    args.outbox.parent.mkdir(parents=True, exist_ok=True)
+    lease = LedgerLease(args.outbox, create=True)
+    atexit.register(lease.close)
     ledger = Ledger(args.outbox)
     start_ms = ledger.start_ms()
     fleet_mode = args.fleet is not None
@@ -815,6 +850,9 @@ def main() -> int:
     loop_started = time.monotonic()
     next_tick = loop_started
     interrupted = False
+    next_generated_maintenance = time.monotonic()
+    emitted = 0
+    next_progress = time.monotonic() + 60
     try:
         while not STOP.is_set() and (args.continuous or any(ledger.next_seq(device) < args.samples for device in devices)):
             cycle_started = time.monotonic()
@@ -832,6 +870,7 @@ def main() -> int:
                                               profile_ts_ms=profile_ts_ms, fault_mode=args.fault_mode,
                                               window_mode=args.window_mode, config=config)
                 ledger.add(device, seq, ts_ms, payload, active)
+                emitted += 1
                 if shared_publisher is not None:
                     shared_publisher.publish(device, seq, payload)
                 else:
@@ -839,15 +878,27 @@ def main() -> int:
                 if fleet_mode and index + 1 < len(devices):
                     target = cycle_started + args.interval_seconds * (index + 1) / len(devices)
                     STOP.wait(max(0.0, target - time.monotonic()))
-            generated, pending = ledger.counts()
-            if generated % 180 == 0:
-                log("generation_progress", generated=generated, pending= pending)
+            if args.continuous and args.generated_retention_enabled and time.monotonic() >= next_generated_maintenance:
+                try:
+                    result = ledger.maintain_generated(days=args.generated_retention_days)
+                    log("generated_retention", **result)
+                    # Continue bounded pages without a whole-table cleanup loop.
+                    delay = args.interval_seconds if result.get("page_full") else args.generated_maintenance_seconds
+                except (RuntimeError, sqlite3.Error) as exc:
+                    log("generated_retention_blocked", reason=str(exc))
+                    delay = args.generated_maintenance_seconds
+                next_generated_maintenance = time.monotonic() + delay
+            if time.monotonic() >= next_progress:
+                pending_page = ledger.pending_all(501)
+                log("generation_progress", emitted_this_process=emitted,
+                    pending_lower_bound=len(pending_page), pending_complete=len(pending_page) < 501)
+                next_progress = time.monotonic() + 60
             next_tick += args.interval_seconds
             STOP.wait(max(0.0, next_tick - time.monotonic()))
         interrupted = STOP.is_set()
         if not interrupted:
             deadline = time.monotonic() + 90
-            while not STOP.is_set() and ledger.counts()[1] and time.monotonic() < deadline:
+            while not STOP.is_set() and ledger.pending_all(1) and time.monotonic() < deadline:
                 STOP.wait(0.5)
     finally:
         for publisher in publishers:
@@ -858,6 +909,8 @@ def main() -> int:
             ledger.export_fault_labels(args.fault_labels)
         generated, pending = ledger.counts()
         log("simulator_stopped", generated=generated, pending=pending, interrupted=interrupted)
+        ledger.db.close()
+        lease.close()
     return 130 if interrupted else (0 if pending == 0 else 2)
 
 

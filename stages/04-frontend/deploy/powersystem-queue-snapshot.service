@@ -1,0 +1,16 @@
+[Unit]
+Description=PowerSystem read-only ingest queue snapshot
+After=docker.service
+ConditionPathExists=/run/powersystem-observation-requests/queue-snapshot.request
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/powersystem
+ExecStart=/usr/bin/python3 /opt/powersystem/stages/04-frontend/deploy/run-observation-sample.py queue-snapshot
+ExecStopPost=-/usr/bin/rm -f /run/powersystem-observation-requests/queue-snapshot.request
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=60s

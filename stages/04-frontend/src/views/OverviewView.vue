@@ -15,6 +15,9 @@ import type { AvailabilityReport, Overview, Summary } from '../lib/api'
 import { shell } from '../lib/store'
 import { clock, n, pct, stamp, LEVEL_CN, METRIC_CN } from '../lib/format'
 import { useLatestRequest } from '../lib/useLatestRequest'
+import { useCachedPage } from '../lib/page-cache'
+
+defineOptions({ name: 'OverviewView' })
 
 const router = useRouter()
 
@@ -28,8 +31,12 @@ const { pending: stationsLoading, error: stationsError } = stationRequest
 const { pending: alarmsLoading, error: alarmsError } = alarmRequest
 const stations = computed(() => stationRequest.data.value?.stations ?? [])
 const alarms = computed(() => alarmRequest.data.value ?? [])
-const busy = computed(() => summaryLoading.value || stationsLoading.value || qualityLoading.value || alarmsLoading.value)
+/* 数据质量卡（近 7 天可用率）单次要 5 秒以上，不并进整体 busy：
+   否则页面已经出完数，刷新图标还在转，读起来像“一直没加载完”。 */
+const busy = computed(() => summaryLoading.value || stationsLoading.value || alarmsLoading.value)
 
+/* 同一会话内 60 秒内回到本页直接复用上次报表，避免每次切回都重新统计。 */
+let qualityCache: { at: number; report: AvailabilityReport } | null = null
 const loadStations = () => stationRequest.run(signal => api.overview('all', '', signal), { keepData: true })
 
 const statusTypes = [
@@ -56,10 +63,13 @@ const loadAll = () => {
      owner 在发请求前取，putSnapshot 回来时会再比一次：期间登出或换人就作废。 */
   const owner = sessionFingerprint()
   void quality.run(async (signal) => {
+    if (qualityCache && Date.now() - qualityCache.at < 60_000) return qualityCache.report
     const report = await api.availability({}, signal)
+    qualityCache = { at: Date.now(), report }
     putSnapshot(report, owner)
     return report
   }, { keepData: true })
+  cached.markLoaded()
 }
 
 watch(summary, (s) => {
@@ -70,14 +80,31 @@ watch(summary, (s) => {
   }
 })
 
-let stationTimer: ReturnType<typeof setInterval>
-onMounted(() => {
-  loadAll()
+let stationTimer: ReturnType<typeof setInterval> | undefined
+const startStations = () => {
+  stopStations()
   stationTimer = setInterval(() => {
     if (!document.hidden && !stationsLoading.value) void loadStations()
   }, 30_000)
+}
+const stopStations = () => {
+  if (stationTimer) clearInterval(stationTimer)
+  stationTimer = undefined
+}
+
+onMounted(() => {
+  loadAll()
+  startStations()
 })
-onBeforeUnmount(() => clearInterval(stationTimer))
+onBeforeUnmount(stopStations)
+
+/* 缓存命中回来：先恢复定时器，再按 60 秒 TTL 决定是否静默刷一遍（旧数据留在屏幕上） */
+const cached = useCachedPage('OverviewView', {
+  staleAfterMs: 60_000,
+  refresh: loadAll,
+  onShow: startStations,
+  onHide: stopStations,
+})
 
 /* ---------------- 指标 ---------------- */
 
@@ -171,6 +198,14 @@ const meanOf = (list: (number | null)[]) => {
 
 const availabilityRate = computed(() => meanOf((availability.value?.stations ?? []).map((row) => row.observed_availability)))
 const coverageRate = computed(() => meanOf((availability.value?.stations ?? []).map((row) => row.data_coverage)))
+
+/** 汇总状态只在非正常时露出来：预热中或回退原始数据期间这两个百分比会变，读的人得知道 */
+const aggregationState = computed(() => {
+  const state = availability.value?.aggregation_state
+  if (state === 'warming') return '汇总预热中'
+  if (state === 'degraded') return '已回原始数据计算'
+  return ''
+})
 
 const deviceRate = computed(() => {
   const s = summary.value
@@ -336,7 +371,7 @@ const exportCsv = () => {
                 <th>场站</th>
                 <th>设备（在册/规划）</th>
                 <th>在线率</th>
-                <th>当前出力</th>
+                <th>实时功率</th>
                 <th>活动告警</th>
                 <th>遥测未知</th>
               </tr>
@@ -385,7 +420,11 @@ const exportCsv = () => {
       <section class="card">
         <div class="side-head">
           <h2>数据质量</h2>
-          <CardMenu :payload="availability" filename="availability" to="/reports" to-label="查看统计报表" />
+          <div class="card-tools">
+            <time v-if="availability?.statistics_updated_at" class="side-time num" :datetime="availability.statistics_updated_at" :title="`统计更新于 ${stamp(availability.statistics_updated_at)}`">更新于 {{ clock(availability.statistics_updated_at) }}</time>
+            <span v-if="aggregationState" class="side-flag" :title="`汇总方式：${aggregationState}，数字可能仍在变化`">{{ aggregationState }}</span>
+            <CardMenu :payload="availability" filename="availability" to="/reports" to-label="查看统计报表" />
+          </div>
         </div>
         <p v-if="qualityLoading" class="table-note" role="status">正在统计近 7 天数据质量{{ availability ? '；下方暂显示上次结果' : '' }}…</p>
         <p v-if="qualityError" class="error-box" role="alert">数据质量未取到：{{ qualityError }}。{{ availability ? '下方显示上次结果。' : '' }}请稍后刷新重试。</p>
@@ -398,7 +437,7 @@ const exportCsv = () => {
             note="近 7 天"
           />
         </div>
-        <p v-if="availability?.statistics_updated_at" class="table-note">统计更新于 {{ stamp(availability.statistics_updated_at) }}{{ availability.aggregation_state === 'warming' ? ' · 汇总预热中' : availability.aggregation_state === 'degraded' ? ' · 已回原始数据计算' : '' }}</p>
+        <p v-if="availability" class="table-note" title="区间截至上一个整点，不含未满 1 小时的窗口">统计区间 {{ stamp(availability.start) }} 至 {{ stamp(availability.end) }}</p>
         <div v-if="accessNote" class="queue-note">
           <Icon name="inbox" :size="14" />
           <span>{{ accessNote }}</span>
@@ -717,6 +756,19 @@ const exportCsv = () => {
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
+}
+
+/* 更新时间跟「⋯」同组靠右，和「各站设备状态」卡一致；不再单独占一行正文 */
+.side-time {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.side-flag {
+  color: var(--warn-deep);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .donuts {

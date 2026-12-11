@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>演示告警台 · 云边协同运维平台</title>
+<title>运行观测台 · 云边协同运维平台</title>
 <meta name="robots" content="noindex, nofollow">
 <script>
 (function () {
@@ -54,6 +54,20 @@
     --trend-fill: rgba(37, 99, 235, .10);
     --primary-bg: #2563eb;
     --primary-hover: #1d4ed8;
+    --disk-c1: #3b73cc;
+    --disk-c2: #1f8a74;
+    --disk-c3: #7c5cc4;
+    --disk-c4: #c2861f;
+    --disk-c5: #c9567e;
+    --disk-c6: #6f9143;
+    --disk-c7: #a8b2be;
+    --disk-fill-alpha: .12;
+    --age-c1: #059669;
+    --age-c2: #0d9488;
+    --age-c3: #ca8a04;
+    --age-c4: #ea580c;
+    --age-c5: #dc2626;
+    --age-c6: #991b1b;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -86,6 +100,20 @@
     --brand-line: #2f4570;
     --violet-line: #3b2d63;
     --trend-fill: rgba(76, 141, 255, .14);
+    --disk-c1: #4c8dff;
+    --disk-c2: #2fa896;
+    --disk-c3: #a78bfa;
+    --disk-c4: #d2a33f;
+    --disk-c5: #de7ba1;
+    --disk-c6: #8fb154;
+    --disk-c7: #6f7684;
+    --disk-fill-alpha: .2;
+    --age-c1: #6ee7b7;
+    --age-c2: #5eead4;
+    --age-c3: #fcd34d;
+    --age-c4: #fb923c;
+    --age-c5: #f87171;
+    --age-c6: #ef4444;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -115,8 +143,22 @@
   .link-btn:hover { background: var(--surface-hover); color: var(--ink-2); }
 
   /* ---------- 布局 ---------- */
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 22px 40px; display: grid; gap: 16px; grid-template-columns: 372px minmax(0, 1fr); align-items: start; }
-  @media (max-width: 980px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  /* 页面按页签组织：每次只看一块，后续加新功能只需再加一个页签 */
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 14px 22px 40px; display: grid; gap: 16px; align-content: start; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  .tab {
+    flex: none; padding: 10px 15px; margin-bottom: -1px;
+    border: 0; border-bottom: 2px solid transparent; border-radius: 7px 7px 0 0;
+    background: none; color: var(--ink-3); font-weight: 600; cursor: pointer;
+    transition: color .15s, background .15s, border-color .15s;
+  }
+  .tab:hover { color: var(--ink); background: var(--surface-soft); }
+  .tab.on { color: var(--brand); border-bottom-color: var(--brand); }
+  .tab:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .panel { display: grid; gap: 16px; align-content: start; }
+  .panel[hidden] { display: none; }
+  .alarm-grid { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .alarm-grid { grid-template-columns: minmax(0, 1fr); } }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
   .card-head { display: flex; align-items: center; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
@@ -155,6 +197,7 @@
   .btn-danger { border-color: var(--red); color: var(--red); }
   .btn-danger:hover:not(:disabled) { background: var(--red-soft); }
   .btn-block { width: 100%; }
+  .icon-btn { flex: 0 0 38px; width: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
   /* ---------- 设备选择 ---------- */
   .device-pick { position: relative; }
@@ -193,6 +236,11 @@
   .mode-model { color: var(--violet); background: var(--violet-soft); border-color: var(--violet-line); }
 
   /* ---------- 当前告警 ---------- */
+  /* 右卡与左侧新建卡等高：空态时正文撑满剩余高度并垂直居中，避免两块卡片参差 */
+  #currentCard { display: flex; flex-direction: column; align-self: stretch; }
+  #currentBody { flex: 1; display: flex; flex-direction: column; }
+  #currentBody > .skeleton { flex: 1; display: flex; align-items: center; justify-content: center; }
+
   .hero { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
   .hero-main { min-width: 0; }
   .hero-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -227,22 +275,51 @@
   .fact b { font-weight: 600; font-size: 13px; }
 
   /* ---------- 入库运行状态 ---------- */
-  .ops-body { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.6fr); gap: 18px; padding: 18px; }
-  .ops-summary { display: flex; flex-direction: column; gap: 12px; }
-  .ops-total { padding: 17px 18px; background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: 10px; }
-  .ops-total-label { display: block; color: var(--ink-2); font-size: 12px; font-weight: 600; }
-  .ops-total strong { display: block; color: var(--brand); font-size: clamp(34px, 4vw, 46px); line-height: 1.1; letter-spacing: -1.2px; margin: 7px 0 4px; }
-  .ops-total small { color: var(--ink-3); font-size: 12px; }
-  .ops-verdict { padding: 13px 15px; background: var(--green-soft); border: 1px solid var(--green-line); border-radius: 9px; color: var(--green); }
+  .ops-body { display: grid; gap: 14px; padding: 18px; }
+  .ops-verdict { padding: 12px 15px; background: var(--green-soft); border: 1px solid var(--green-line); border-radius: 9px; color: var(--green); }
   .ops-verdict.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+  .ops-verdict.bad { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
   .ops-verdict.unknown { background: var(--surface-soft); border-color: var(--line); color: var(--ink-3); }
   .ops-verdict strong { display: block; font-size: 13px; }
   .ops-verdict span { display: block; font-size: 12px; margin-top: 2px; }
-  .ops-visuals { min-width: 0; display: grid; gap: 15px; }
+  .ops-pipe-card { padding: 14px 15px; border: 1px solid var(--line); border-radius: 9px; min-width: 0; }
+  .ops-pipe { display: grid; gap: 9px; }
+  .ops-pipe-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .ops-pipe-tag { font-size: 11px; color: var(--ink-3); letter-spacing: .2px; }
+  .ops-pipe-chain { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+  .ops-arrow {
+    flex: 1 1 24px; min-width: 24px; display: flex; align-items: center; gap: 3px;
+    color: var(--ink-4); font-size: 12px; line-height: 1;
+  }
+  .ops-arrow::before { content: ''; flex: 1 1 auto; height: 1px; background: var(--line-strong); }
+  .ops-arrow::after { content: '→'; }
+  .ops-node {
+    flex: 0 0 auto; display: grid; gap: 1px; padding: 7px 11px; min-width: 118px; max-width: 100%;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft);
+  }
+  .ops-node-name { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .ops-node-value { font-size: 20px; line-height: 1.15; font-weight: 700; color: var(--ink); }
+  .ops-node-value small { font-size: 11px; font-weight: 500; color: var(--ink-3); margin-left: 3px; }
+  .ops-node-store { font-size: 10px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ops-node.near { border-color: var(--amber-line); background: var(--amber-soft); }
+  .ops-node.near .ops-node-value { color: var(--amber); }
+  .ops-node.bad { border-color: var(--red-line); background: var(--red-soft); }
+  .ops-node.bad .ops-node-value { color: var(--red); }
+  .ops-node.unknown .ops-node-value { color: var(--ink-4); }
+  .ops-node.flow { background: transparent; border-style: dashed; }
+  .ops-node.flow .ops-node-value { font-size: 16px; font-weight: 600; color: var(--ink-2); }
+  .ops-pipe-note { margin: 10px 0 0; color: var(--ink-4); font-size: 11px; line-height: 1.5; }
+  .ops-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   .ops-chart-card { padding: 14px 15px; border: 1px solid var(--line); border-radius: 9px; min-width: 0; }
   .ops-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-  .ops-chart-head strong { font-size: 13px; }
-  .ops-chart-head span { font-size: 11px; color: var(--ink-3); text-align: right; }
+  .ops-chart-head strong { font-size: 13px; white-space: nowrap; }
+  .ops-chart-head span { font-size: 11px; color: var(--ink-3); text-align: right; min-width: 0; }
+  .ops-age-bar { display: flex; height: 14px; overflow: hidden; border-radius: 999px; background: var(--line); }
+  .ops-age-seg { flex: 0 0 auto; min-width: 2px; background: var(--c); }
+  .ops-age-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 12px; margin-top: 9px; }
+  .ops-age-item { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--ink-3); }
+  .ops-age-item i { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 2px; background: var(--c); }
+  .ops-age-item b { margin-left: auto; color: var(--ink); font-size: 12px; font-weight: 650; }
   .ops-bar { display: flex; height: 15px; overflow: hidden; border-radius: 999px; background: var(--line); }
   .ops-bar-in { background: var(--brand); transition: width .25s ease; }
   .ops-bar-out { background: var(--amber); transition: width .25s ease; }
@@ -252,7 +329,7 @@
   .ops-swatch.out { background: var(--amber); }
   .ops-breakdown-item span { color: var(--ink-3); font-size: 12px; }
   .ops-breakdown-item b { margin-left: auto; font-size: 18px; line-height: 1; font-weight: 650; }
-  .ops-trend { height: 112px; position: relative; background: var(--surface-soft); border-radius: 7px; overflow: hidden; }
+  .ops-trend { height: 96px; position: relative; background: var(--surface-soft); border-radius: 7px; overflow: hidden; }
   .ops-trend svg { width: 100%; height: 100%; display: block; }
   .ops-trend [hidden] { display: none; }
   .ops-trend-grid { stroke: var(--line); stroke-width: 1; }
@@ -264,8 +341,54 @@
   .ops-footer { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 7px 14px; padding: 0 18px 17px; color: var(--ink-3); font-size: 12px; }
   .ops-footer p { margin: 0; }
   .ops-error { color: var(--red); }
-  @media (max-width: 760px) { .ops-body { grid-template-columns: 1fr; } .ops-summary { display: grid; grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 540px) { .ops-body { padding: 13px; gap: 12px; } .ops-summary { grid-template-columns: 1fr; } .ops-breakdown { grid-template-columns: 1fr; } .ops-footer { padding: 0 13px 14px; } }
+  .disk-body { padding: 18px; display: grid; grid-template-columns: 190px 1fr; gap: 14px 24px; align-items: center; }
+  .disk-value { font-size: 38px; line-height: 1; font-weight: 700; color: var(--ink); }
+  .disk-label, .disk-meta { color: var(--ink-3); font-size: 12px; }
+  .disk-status { font-weight: 650; color: var(--ink-2); }
+  .disk-status.warn { color: var(--amber); }
+  .disk-status.critical, .disk-status.unknown { color: var(--red); }
+  .disk-track { height: 12px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 10px 0; }
+  .disk-fill { height: 100%; width: 0; background: var(--green); transition: width .25s ease; }
+  .disk-fill.warn { background: var(--amber); }
+  .disk-fill.critical { background: var(--red); }
+  .disk-breakdown { border-top: 1px solid var(--line); padding: 17px 18px 19px; }
+  .disk-breakdown-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; }
+  .disk-breakdown-head strong { font-size: 14px; }
+  .disk-breakdown-head span, .disk-breakdown-note { color: var(--ink-3); font-size: 12px; }
+  .disk-breakdown-head .disk-sum { margin-left: auto; }
+  .disk-breakdown-head .disk-sum b { color: var(--ink); font-size: 13px; font-weight: 650; }
+  .disk-compose { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-soft); }
+  .disk-compose:empty { display: none; }
+  .disk-seg { flex: 0 0 auto; min-width: 2px; background: var(--c); transition: opacity .15s; }
+  .disk-seg + .disk-seg { box-shadow: inset 2px 0 0 var(--card); }
+  .disk-compose.hovering .disk-seg { opacity: .3; }
+  .disk-compose.hovering .disk-seg.on { opacity: 1; }
+  .disk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 26px; row-gap: 1px; margin-top: 14px; }
+  .disk-item { position: relative; display: grid; grid-template-columns: 7px minmax(0, 1fr) auto minmax(38px, auto); align-items: center; column-gap: 9px; min-height: 32px; padding: 5px 9px; border-radius: 6px; transition: background .15s; }
+  .disk-item:hover { background: var(--surface-soft); }
+  .disk-item-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--c); opacity: var(--disk-fill-alpha); border-radius: 6px 0 0 6px; }
+  .disk-item-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--c); }
+  .disk-item-label { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .disk-item-size { font-size: 13px; font-weight: 650; text-align: right; white-space: nowrap; }
+  .disk-item-share { font-size: 12px; color: var(--ink-4); text-align: right; white-space: nowrap; }
+  .disk-item-sub { grid-column: 2 / -1; font-size: 11px; color: var(--ink-4); }
+  .disk-item-sub.near { color: var(--amber); }
+  .disk-item-sub.over { color: var(--red); }
+  .disk-breakdown-note { margin: 12px 0 0; line-height: 1.5; }
+  @media (max-width: 540px) { .disk-body { grid-template-columns: 1fr; padding: 13px; gap: 10px; } }
+  @media (max-width: 760px) { .disk-breakdown { padding: 14px 13px 16px; } .disk-grid { grid-template-columns: minmax(0, 1fr); column-gap: 0; } }
+  @media (max-width: 880px) { .ops-cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 540px) {
+    .ops-body { padding: 13px; gap: 12px; }
+    .ops-breakdown { grid-template-columns: 1fr; }
+    .ops-footer { padding: 0 13px 14px; }
+    .ops-pipe-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .ops-pipe-chain { flex-direction: column; align-items: stretch; }
+    .ops-arrow { flex: 0 0 auto; min-width: 0; height: 15px; flex-direction: column; justify-content: center; align-items: flex-start; padding-left: 18px; }
+    .ops-arrow::before { display: none; }
+    .ops-arrow::after { content: '↓'; }
+    .ops-age-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (prefers-reduced-motion: reduce) { .ops-bar-in, .ops-bar-out { transition: none; } }
 
   /* ---------- 列表 ---------- */
@@ -292,6 +415,19 @@
   .skeleton { color: var(--ink-4); font-size: 13px; padding: 26px 16px; text-align: center; }
   .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* 备案信息：域名入口注入的 .icp-footer 带内联样式、会露出一条独立横条；
+     由页面脚本摘出内容后按 .site-foot 随内容流渲染，样式与主站保持一致。 */
+  .icp-footer { display: none !important; }
+  .site-foot {
+    max-width: 1240px; margin: 0 auto; padding: 14px 22px 26px;
+    border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+    font-size: 11px; line-height: 1.6; letter-spacing: 0.02em; color: var(--ink-4);
+  }
+  .site-foot a { color: inherit; text-decoration: none; transition: color .16s ease; }
+  .site-foot a:hover { color: var(--brand); }
+  .site-foot-sep { color: var(--ink-4); }
 </style>
 </head>
 <body>
@@ -299,89 +435,75 @@
 <div class="topbar">
   <div class="brand">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.2H11L10 22l8.5-11.2H12L13 2z"/></svg>
-    演示告警台
+    运行观测台
   </div>
   <span class="grow"></span>
   <span class="who" id="who"></span>
-  <button class="link-btn" id="logout" title="退出演示台，返回主站">退出</button>
+  <button class="link-btn" id="logout" title="退出并返回主站">退出</button>
 </div>
 
 <div class="wrap">
-  <!-- 创建 -->
-  <section class="card">
-    <div class="card-head"><h2>新建演示告警</h2><span class="hint">同一设备只能有一条活动演示</span></div>
-    <div class="card-body">
-      <div class="field">
-        <label class="label" for="kw">设备（输入编码或名称搜索）</label>
-        <div class="device-pick">
-          <input class="input" id="kw" placeholder="如 INV-1001 或 逆变" autocomplete="off">
-          <div class="device-list" id="deviceList"></div>
-          <div class="picked" id="picked" hidden></div>
-        </div>
-      </div>
+  <nav class="tabs" role="tablist" aria-label="观测台分区">
+    <button class="tab on" role="tab" id="tab-disk" data-tab="disk" aria-controls="panel-disk" aria-selected="true">服务器磁盘</button>
+    <button class="tab" role="tab" id="tab-ops" data-tab="ops" aria-controls="panel-ops" aria-selected="false">入库队列</button>
+    <button class="tab" role="tab" id="tab-alarms" data-tab="alarms" aria-controls="panel-alarms" aria-selected="false">演示告警</button>
+  </nav>
 
-      <div class="field">
-        <span class="label">级别</span>
-        <div class="seg" id="levelSeg">
-          <button data-level="minor">提示</button>
-          <button data-level="major" class="on">重要</button>
-          <button data-level="urgent">紧急</button>
-        </div>
-      </div>
-
-      <div class="field">
-        <span class="label">解读方式</span>
-        <div class="seg" id="analysisSeg">
-          <button data-analysis="fixed" class="on">固定解读 · 0 消耗</button>
-          <button data-analysis="model">真实模型 · 1 次调用</button>
-        </div>
-      </div>
-
-      <div class="field">
-        <span class="label">请求标识（重试时保持同一个，避免重复创建）</span>
-        <div style="display:flex;gap:8px">
-          <input class="input num" id="rid" readonly style="flex:1;background:var(--surface-soft)">
-          <button class="btn" id="newRid" title="换一个标识">换</button>
-        </div>
-      </div>
-
-      <button class="btn btn-primary btn-block" id="create"><span id="createText">创建演示告警</span></button>
-    </div>
-  </section>
-
-  <!-- 状态 -->
-  <section class="card" id="currentCard">
+  <div class="panel" id="panel-disk" data-panel="disk" role="tabpanel" aria-labelledby="tab-disk">
+  <section class="card" aria-labelledby="diskTitle">
     <div class="card-head">
-      <h2>当前演示告警</h2>
-      <span class="hint" id="pollHint"></span>
+      <h2 id="diskTitle">服务器磁盘</h2><span class="hint">业务数据盘 · 查看时更新</span>
       <span style="flex:1"></span>
-      <button class="link-btn" id="refresh" title="立即刷新">刷新</button>
+      <button class="link-btn" id="diskRefresh" title="刷新磁盘容量">刷新</button>
     </div>
-    <div id="currentBody"><div class="skeleton">还没有演示告警。左侧选设备、点「创建演示告警」即可。</div></div>
+    <div class="disk-body" aria-live="polite">
+      <div><div class="disk-label">已使用</div><strong class="disk-value num" id="diskPercent">—</strong></div>
+      <div>
+        <div class="disk-status unknown" id="diskStatus">正在读取磁盘状态</div>
+        <div class="disk-track" id="diskTrack" role="progressbar" aria-label="磁盘使用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="disk-fill" id="diskFill"></div></div>
+        <div class="disk-meta" id="diskDetail">等待最新采样</div>
+      </div>
+    </div>
+    <div class="disk-breakdown" aria-live="polite">
+      <div class="disk-breakdown-head">
+        <strong>占用明细</strong><span id="diskBreakdownTime">等待主机分项采样</span>
+        <span class="disk-sum" id="diskBreakdownSum"></span>
+      </div>
+      <div class="disk-compose" id="diskCompose"></div>
+      <div class="disk-grid" id="diskRows"></div>
+      <p class="disk-breakdown-note" id="diskBreakdownNote" hidden></p>
+    </div>
   </section>
+  </div>
 
+  <div class="panel" id="panel-ops" data-panel="ops" role="tabpanel" aria-labelledby="tab-ops" hidden>
   <!-- 入库运行状态：仅展示只读队列聚合，不列出测试样本 -->
-  <section class="card" style="grid-column:1/-1" aria-labelledby="opsTitle">
+  <section class="card" aria-labelledby="opsTitle">
     <div class="card-head">
-      <h2 id="opsTitle">入库队列</h2><span class="hint">只读 · 每分钟更新</span>
+      <h2 id="opsTitle">入库队列</h2><span class="hint">只读 · 查看时更新</span>
       <span style="flex:1"></span>
       <button class="link-btn" id="opsRefresh" title="刷新入库状态">刷新</button>
     </div>
-    <div class="ops-body">
-      <div class="ops-summary" aria-live="polite">
-        <div class="ops-total">
-          <span class="ops-total-label">当前待处理</span>
-          <strong class="num" id="opsTotal">—</strong>
-          <small>条样本还在队列中</small>
-        </div>
-        <div class="ops-verdict unknown" id="opsVerdict">
-          <strong id="opsVerdictTitle">等待运行数据</strong>
-          <span id="opsVerdictDetail">正在读取当前队列</span>
-        </div>
+    <div class="ops-body" aria-live="polite">
+      <div class="ops-verdict unknown" id="opsVerdict">
+        <strong id="opsVerdictTitle">等待运行数据</strong>
+        <span id="opsVerdictDetail">正在读取当前队列</span>
       </div>
-      <div class="ops-visuals">
+
+      <div class="ops-pipe-card">
+        <div class="ops-chart-head"><strong>链路分段积压</strong><span id="opsStoresAt">等待队列采样</span></div>
+        <div class="ops-pipe" id="opsPipe"></div>
+        <p class="ops-pipe-note" id="opsPipeNote" hidden></p>
+      </div>
+
+      <div class="ops-cols">
         <div class="ops-chart-card">
-          <div class="ops-chart-head"><strong>待处理构成</strong><span>按是否超过 7 天分开</span></div>
+          <div class="ops-chart-head"><strong>队头滞留时长</strong><span id="opsHeadSummary">等待观测</span></div>
+          <div class="ops-age-bar" id="opsAgeBar"></div>
+          <div class="ops-age-legend" id="opsAgeLegend"></div>
+        </div>
+        <div class="ops-chart-card">
+          <div class="ops-chart-head"><strong>7 天窗口</strong></div>
           <div class="ops-bar" id="opsBar" role="img" aria-label="待处理构成等待读取">
             <div class="ops-bar-in" id="opsBarIn"></div><div class="ops-bar-out" id="opsBarOut"></div>
           </div>
@@ -389,14 +511,11 @@
             <div class="ops-breakdown-item"><i class="ops-swatch" aria-hidden="true"></i><span>7 天内</span><b class="num" id="opsInWindow">—</b></div>
             <div class="ops-breakdown-item"><i class="ops-swatch out" aria-hidden="true"></i><span>7 天外滞留</span><b class="num" id="opsOutsideWindow">—</b></div>
           </div>
-        </div>
-        <div class="ops-chart-card">
-          <div class="ops-chart-head"><strong>7 天内待处理走势</strong><span>仅记录本次打开期间的观测</span></div>
           <div class="ops-trend" id="opsTrend">
-            <svg id="opsTrendSvg" viewBox="0 0 600 112" preserveAspectRatio="none" role="img" aria-label="等待至少两次观测形成走势" hidden>
-              <line class="ops-trend-grid" x1="0" y1="28" x2="600" y2="28"></line>
-              <line class="ops-trend-grid" x1="0" y1="56" x2="600" y2="56"></line>
-              <line class="ops-trend-grid" x1="0" y1="84" x2="600" y2="84"></line>
+            <svg id="opsTrendSvg" viewBox="0 0 600 96" preserveAspectRatio="none" role="img" aria-label="等待至少两次观测形成走势" hidden>
+              <line class="ops-trend-grid" x1="0" y1="24" x2="600" y2="24"></line>
+              <line class="ops-trend-grid" x1="0" y1="48" x2="600" y2="48"></line>
+              <line class="ops-trend-grid" x1="0" y1="72" x2="600" y2="72"></line>
               <path class="ops-trend-area" id="opsTrendArea"></path>
               <path class="ops-trend-line" id="opsTrendLine"></path>
               <circle class="ops-trend-dot" id="opsTrendDot" r="4"></circle>
@@ -407,7 +526,7 @@
         </div>
       </div>
     </div>
-    <div class="ops-footer"><p id="opsObserved">等待运行数据…</p><p>窗外滞留会另行告警；留档不等于入库成功。</p></div>
+    <div class="ops-footer"><p id="opsObserved">等待运行数据…</p></div>
   </section>
 
   <!-- S04 处理能力预留界面：暂不挂载，不请求尚未签收的容量接口。 -->
@@ -417,10 +536,69 @@
       <div class="ops-trend"></div>
     </section>
   </template>
+  </div>
+
+  <div class="panel" id="panel-alarms" data-panel="alarms" role="tabpanel" aria-labelledby="tab-alarms" hidden>
+  <div class="alarm-grid">
+    <!-- 创建 -->
+    <section class="card">
+      <div class="card-head"><h2>新建演示告警</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label class="label" for="kw">设备（输入编码或名称搜索）</label>
+          <div class="device-pick">
+            <input class="input" id="kw" placeholder="如 INV-1001 或 逆变" autocomplete="off">
+            <div class="device-list" id="deviceList"></div>
+            <div class="picked" id="picked" hidden></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">级别</span>
+          <div class="seg" id="levelSeg">
+            <button data-level="minor">提示</button>
+            <button data-level="major" class="on">重要</button>
+            <button data-level="urgent">紧急</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">解读方式</span>
+          <div class="seg" id="analysisSeg">
+            <button data-analysis="fixed" class="on">固定解读 · 0 消耗</button>
+            <button data-analysis="model">真实模型 · 1 次调用</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">请求标识</span>
+          <div style="display:flex;gap:8px">
+            <input class="input num" id="rid" readonly style="flex:1;background:var(--surface-soft)">
+            <button class="btn icon-btn" id="newRid" type="button" title="重新生成请求标识" aria-label="重新生成请求标识">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="create"><span id="createText">创建演示告警</span></button>
+      </div>
+    </section>
+
+    <!-- 状态 -->
+    <section class="card" id="currentCard">
+      <div class="card-head">
+        <h2>当前演示告警</h2>
+        <span class="hint" id="pollHint"></span>
+        <span style="flex:1"></span>
+        <button class="link-btn" id="refresh" title="立即刷新">刷新</button>
+      </div>
+      <div id="currentBody"><div class="skeleton">暂无活动告警</div></div>
+    </section>
+  </div>
 
   <!-- 近期 -->
-  <section class="card" style="grid-column:1/-1">
-    <div class="card-head"><h2>最近的演示告警</h2><span class="hint">点一行可载入到上方</span></div>
+  <section class="card">
+    <div class="card-head"><h2>最近的演示告警</h2></div>
     <div style="overflow:auto">
       <table>
         <thead>
@@ -430,7 +608,14 @@
       </table>
     </div>
   </section>
+  </div>
 </div>
+
+<footer class="site-foot" id="siteFoot">
+  <span id="siteFootIcp"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026158345号-1</a></span>
+  <span class="site-foot-sep">·</span>
+  <a href="/about">关于</a>
+</footer>
 
 <div class="toasts" id="toasts"></div>
 
@@ -450,6 +635,7 @@
   var state = {
     token: localStorage.getItem(TOKEN_KEY) || '',
     actor: user.real_name || user.username || '',
+    tab: 'disk',
     devices: [],
     device: null,
     level: 'major',
@@ -461,6 +647,9 @@
     opsBusy: false,
     opsRequestId: 0,
     opsHistory: [],
+    diskTimer: null,
+    diskBusy: false,
+    diskRequestId: 0,
     busy: false
   };
 
@@ -533,9 +722,77 @@
       ? value.toLocaleString('zh-CN') : '—';
   }
 
+  // 只接受有限非负整数；其余（null、NaN、负数、越界）一律当"没有测量"。
+  function opsValue(value) {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+
+  function opsTone(value, near, bad) {
+    if (value === null) return '';
+    if (value >= bad) return 'bad';
+    if (value >= near) return 'near';
+    return '';
+  }
+
+  function opsEl(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  // 一个节点就是一处"数据此刻停在哪"：name 是步骤与存储，value 是条数，sub 是构成。
+  function opsNode(opt) {
+    var empty = opt.text == null && opsValue(opt.value) === null;
+    var node = opsEl('div', 'ops-node'
+      + (opt.flow ? ' flow' : '')
+      + (empty ? ' unknown' : '')
+      + (opt.tone ? ' ' + opt.tone : ''));
+    if (opt.title) node.title = opt.title;
+    node.appendChild(opsEl('span', 'ops-node-name', opt.name));
+    var value = opsEl('span', 'ops-node-value num');
+    if (opt.text != null) {
+      value.textContent = opt.text;
+    } else if (empty) {
+      value.textContent = '—';
+    } else {
+      value.textContent = opt.value.toLocaleString('zh-CN');
+      if (opt.unit) value.appendChild(opsEl('small', null, opt.unit));
+    }
+    node.appendChild(value);
+    if (opt.sub) node.appendChild(opsEl('span', 'ops-node-store', opt.sub));
+    return node;
+  }
+
+  function opsRow(tag, nodes) {
+    var row = opsEl('div', 'ops-pipe-row');
+    row.appendChild(opsEl('span', 'ops-pipe-tag', tag));
+    var chain = opsEl('div', 'ops-pipe-chain');
+    nodes.forEach(function (node, index) {
+      if (index) {
+        var arrow = opsEl('span', 'ops-arrow');
+        arrow.setAttribute('aria-hidden', 'true');
+        chain.appendChild(arrow);
+      }
+      chain.appendChild(node);
+    });
+    row.appendChild(chain);
+    return row;
+  }
+
+  var OPS_AGE_BUCKETS = [
+    { key: 'lt_1m', label: '<1 分' },
+    { key: 'm1_5m', label: '1–5 分' },
+    { key: 'm5_15m', label: '5–15 分' },
+    { key: 'm15_1h', label: '15–60 分' },
+    { key: 'm1_6h', label: '1–6 小时' },
+    { key: 'ge_6h', label: '≥6 小时' }
+  ];
+
   function resetInboxOperations() {
     state.opsHistory = [];
-    $('opsTotal').textContent = '—';
+    renderOpsPipeline(null);
+    renderOpsAge(null);
     $('opsInWindow').textContent = '—';
     $('opsOutsideWindow').textContent = '—';
     $('opsBarIn').style.width = '0%';
@@ -553,9 +810,154 @@
     if (state.opsTimer) { clearTimeout(state.opsTimer); state.opsTimer = null; }
   }
 
-  function startOpsPolling() {
-    stopOpsPolling();
-    if (state.token) state.opsTimer = setTimeout(loadInboxOperations, 60000);
+  function pollObservation(load, attemptsLeft, tab) {
+    // 只给当前页签排下一轮：别的页没在眼前，读数留在切换时那一次就够
+    if (!state.token || document.hidden || state.tab !== tab) return null;
+    if (attemptsLeft > 0) {
+      return setTimeout(function () { load(attemptsLeft - 1); }, 2500);
+    }
+    return setTimeout(load, 60000);
+  }
+
+  // 管线把"数据此刻停在哪"画成一条条链路：模拟器出队 → MQTT → 两条并行订阅各自的缓冲/存储。
+  // 返回本轮越线的节点名，供结论条汇总。
+  function renderOpsPipeline(data) {
+    var stores = data && data.stores;
+    var storeReady = !!stores && stores.known === true;
+    var outbox = storeReady ? opsValue(stores.simulator_outbox_pending) : null;
+    var enqueued = storeReady ? opsValue(stores.mqtt_enqueued) : null;
+    var inflight = storeReady ? opsValue(stores.mqtt_inflight) : null;
+    var gateway = storeReady ? opsValue(stores.gateway_pending) : null;
+
+    var admission = (data && data.admission) || {};
+    var queued = opsValue(admission.queued);
+    var running = opsValue(admission.inflight);
+    var waiting = opsValue(admission.waiting_ack);
+    var buffered = queued !== null && running !== null && waiting !== null ? queued + running + waiting : null;
+    var bufferTone = '';
+    if ((queued !== null && queued >= 128) || (running !== null && running >= 128)) bufferTone = 'bad';
+    else if ((queued !== null && queued >= 96) || (running !== null && running >= 96)) bufferTone = 'near';
+
+    var pgIn = opsValue(data && data.pending_in_window);
+    var pgOut = opsValue(data && data.pending_outside_window);
+    var pgTotal = pgIn !== null && pgOut !== null ? pgIn + pgOut : null;
+    var pgTone = pgOut !== null && pgOut > 0 ? 'bad' : opsTone(pgTotal, 500, 2000);
+
+    var rates = (data && data.rates) || {};
+    var receive = opsValue(rates.receive_per_minute);
+    var processed = opsValue(rates.process_per_minute);
+    var retried = opsValue(rates.retry_per_minute);
+
+    var mqttTone = opsTone(enqueued, 200, 1000);
+    var gatewayTone = opsTone(gateway, 200, 1000);
+
+    $('opsPipe').replaceChildren(
+      opsRow('模拟器', [
+        opsNode({
+          name: 'SQLite · outbox', value: outbox, unit: '条', sub: '待发送'
+        }),
+        opsNode({
+          name: 'MQTT · device/telemetry', value: enqueued, unit: '条',
+          sub: '在途 ' + opsCount(inflight), tone: mqttTone
+        })
+      ]),
+      opsRow('API 路', [
+        opsNode({
+          name: 'API 准入缓冲', value: buffered, unit: '条',
+          sub: '排队 ' + opsCount(queued) + ' · 在途 ' + opsCount(running) + ' · 等回执 ' + opsCount(waiting),
+          tone: bufferTone
+        }),
+        opsNode({
+          name: 'PostgreSQL · telemetry_inbox', value: pgTotal, unit: '条',
+          sub: '7 天内 ' + opsCount(pgIn) + ' · 窗外 ' + opsCount(pgOut), tone: pgTone
+        }),
+        opsNode({ name: 'TDengine', text: '写入', flow: true, sub: '历史库终点' })
+      ]),
+      opsRow('网关路', [
+        opsNode({
+          name: 'SQLite · pending', value: gateway, unit: '条', sub: '网关本地待传', tone: gatewayTone
+        }),
+        opsNode({ name: 'TDengine', text: '写入', flow: true, sub: '不经 PostgreSQL' })
+      ]),
+      opsRow('速率', [
+        opsNode({ name: '接收', value: receive, unit: '/分', sub: 'MQTT 投递到 API', flow: true }),
+        opsNode({ name: '处理成功', value: processed, unit: '/分', sub: '写入 TDengine', flow: true }),
+        opsNode({ name: '重试', value: retried, unit: '/分', sub: '同批重试次数', flow: true })
+      ])
+    );
+
+    var errors = storeReady && Array.isArray(stores.errors) ? stores.errors : [];
+    $('opsStoresAt').textContent = !stores ? '正在读取主机队列采样'
+      : storeReady ? '主机采样（北京）' + beijing(stores.observed_at) + (data.sampling ? ' · 正在更新' : '')
+      : data.sampling ? '正在采集主机队列' : '主机队列采样缺失';
+    var pipeNote = $('opsPipeNote');
+    var pipeMessage = !stores ? ''
+      : !storeReady
+      ? (data.sampling ? '正在更新 SQLite 与 MQTT 计数。' : '主机队列采样缺失或已过期（超过 3 分钟），SQLite 与 MQTT 计数暂不可用。')
+        : errors.length
+          ? '采样部分失败：' + errors.join('；') + '。其余节点为实测值。'
+          : '';
+    pipeNote.textContent = pipeMessage;
+    pipeNote.hidden = !pipeMessage;
+
+    var bad = [];
+    var near = [];
+    function note(tone, label) {
+      if (tone === 'bad') bad.push(label);
+      else if (tone === 'near') near.push(label);
+    }
+    note(mqttTone, 'MQTT 待投递');
+    note(bufferTone, 'API 准入缓冲');
+    note(pgTone, 'PostgreSQL 待处理');
+    note(gatewayTone, '网关 pending');
+    return { bad: bad, near: near, missing: !!stores && !storeReady,
+      enqueued: enqueued, buffered: buffered, gateway: gateway, pgTotal: pgTotal };
+  }
+
+  // 队头滞留时长是"台数"分布：每台设备只取窗口内最旧那条 pending，不能和条数相减。
+  function renderOpsAge(data) {
+    var head = (data && data.head_age) || {};
+    var known = head.known === true;
+    var values = OPS_AGE_BUCKETS.map(function (bucket) {
+      return known ? opsValue(head[bucket.key]) : null;
+    });
+    var devices = known ? opsValue(head.devices) : null;
+    // 六档互斥，探测只写出非零档。台数合计与设备数对上时，缺的档就是 0 台而不是"没测到"。
+    var present = values.reduce(function (acc, value) { return value === null ? acc : acc + value; }, 0);
+    if (devices !== null && present === devices) {
+      values = values.map(function (value) { return value === null ? 0 : value; });
+    }
+    var any = values.some(function (value) { return value !== null; });
+    var sum = values.reduce(function (acc, value) { return value === null ? acc : acc + value; }, 0);
+    var bar = $('opsAgeBar');
+    var legend = $('opsAgeLegend');
+    bar.replaceChildren();
+    legend.replaceChildren();
+    var stale = -1;
+    OPS_AGE_BUCKETS.forEach(function (bucket, index) {
+      var value = values[index];
+      if (value) stale = index;
+      if (sum > 0 && value) {
+        var seg = opsEl('span', 'ops-age-seg');
+        seg.style.setProperty('--c', 'var(--age-c' + (index + 1) + ')');
+        seg.style.width = (value / sum * 100) + '%';
+        seg.title = bucket.label + '：' + opsCount(value) + ' 台';
+        bar.appendChild(seg);
+      }
+      var item = opsEl('div', 'ops-age-item');
+      item.appendChild(opsEl('i', null, ''));
+      item.lastChild.style.setProperty('--c', 'var(--age-c' + (index + 1) + ')');
+      item.appendChild(opsEl('span', null, bucket.label));
+      item.appendChild(opsEl('b', 'num', opsCount(value)));
+      legend.appendChild(item);
+    });
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', sum > 0 ? '队头滞留时长分布，共 ' + opsCount(sum) + ' 台在等' : '队头滞留时长等待观测');
+    if (!known) $('opsHeadSummary').textContent = '等待观测';
+    else if (!any) $('opsHeadSummary').textContent = '本轮未取得滞留分布';
+    else if (sum === 0) $('opsHeadSummary').textContent = '当前无待处理设备';
+    else $('opsHeadSummary').textContent = '共 ' + opsCount(sum) + ' 台 · 最久 ' + OPS_AGE_BUCKETS[stale].label;
+    return { known: known, total: any ? sum : null };
   }
 
   function renderOpsTrend() {
@@ -578,14 +980,14 @@
     var high = max + padding;
     if (high === low) high = low + 1;
     var coords = points.map(function (point, index) {
-      return [12 + index * 576 / (points.length - 1), 98 - (point.value - low) * 84 / (high - low)];
+      return [12 + index * 576 / (points.length - 1), 84 - (point.value - low) * 74 / (high - low)];
     });
     var line = coords.map(function (point, index) {
       return (index ? 'L' : 'M') + point[0].toFixed(1) + ' ' + point[1].toFixed(1);
     }).join(' ');
     var last = coords[coords.length - 1];
     $('opsTrendLine').setAttribute('d', line);
-    $('opsTrendArea').setAttribute('d', line + ' L' + last[0].toFixed(1) + ' 112 L12 112 Z');
+    $('opsTrendArea').setAttribute('d', line + ' L' + last[0].toFixed(1) + ' 96 L12 96 Z');
     $('opsTrendDot').setAttribute('cx', last[0].toFixed(1));
     $('opsTrendDot').setAttribute('cy', last[1].toFixed(1));
     svg.setAttribute('aria-label', '7 天内待处理从 ' + opsCount(values[0]) + ' 条变化到 ' + opsCount(values[values.length - 1]) + ' 条');
@@ -596,7 +998,11 @@
   }
 
   function showOpsUnavailable(title, detail) {
-    $('opsTotal').textContent = '—';
+    renderOpsPipeline(null);
+    renderOpsAge(null);
+    $('opsStoresAt').textContent = '本轮读取失败';
+    $('opsPipeNote').textContent = '本轮读取失败，节点留空等待下次刷新，不沿用上次读数。';
+    $('opsPipeNote').hidden = false;
     $('opsInWindow').textContent = '—';
     $('opsOutsideWindow').textContent = '—';
     $('opsBarIn').style.width = '0%';
@@ -613,51 +1019,91 @@
   }
 
   function renderInboxOperations(data) {
-    var known = data && data.known === true && Number.isSafeInteger(data.pending_in_window)
-      && data.pending_in_window >= 0 && Number.isSafeInteger(data.pending_outside_window)
-      && data.pending_outside_window >= 0;
-    if (!known) {
-      showOpsUnavailable('暂时无法判断', '队列观测暂不可用，请稍后刷新');
-      return;
+    data = data || {};
+    var pipeline = renderOpsPipeline(data);
+    renderOpsAge(data);
+
+    var pgKnown = data.known === true && opsValue(data.pending_in_window) !== null
+      && opsValue(data.pending_outside_window) !== null;
+    var inside = pgKnown ? data.pending_in_window : null;
+    var outside = pgKnown ? data.pending_outside_window : null;
+    var total = pgKnown ? inside + outside : null;
+    if (pgKnown) {
+      $('opsInWindow').textContent = opsCount(inside);
+      $('opsOutsideWindow').textContent = opsCount(outside);
+      $('opsBarIn').style.width = total ? (inside / total * 100) + '%' : '0%';
+      $('opsBarOut').style.width = total ? (outside / total * 100) + '%' : '0%';
+      $('opsBar').setAttribute('aria-label', '待处理共 ' + opsCount(total) + ' 条，其中 7 天内 '
+        + opsCount(inside) + ' 条，7 天外滞留 ' + opsCount(outside) + ' 条');
+    } else {
+      $('opsInWindow').textContent = '—';
+      $('opsOutsideWindow').textContent = '—';
+      $('opsBarIn').style.width = '0%';
+      $('opsBarOut').style.width = '0%';
+      $('opsBar').setAttribute('aria-label', '待处理构成暂不可读');
     }
-    var inside = data.pending_in_window;
-    var outside = data.pending_outside_window;
-    var total = inside + outside;
-    if (!Number.isSafeInteger(total)) {
-      showOpsUnavailable('暂时无法判断', '队列数量超出页面可展示范围');
-      return;
+
+    var cls = 'ops-verdict';
+    var title;
+    var detail;
+    if (pipeline.bad.length) {
+      cls += ' bad';
+      title = pipeline.bad.length > 1 ? '发现积压（' + pipeline.bad.length + ' 处）' : '发现积压：' + pipeline.bad[0];
+      detail = '越线节点：' + pipeline.bad.join('、')
+        + (outside ? '；其中 ' + opsCount(outside) + ' 条待处理已滞留超 7 天' : '')
+        + '。按箭头往上游查。';
+    } else if (!pgKnown) {
+      cls += ' unknown';
+      title = 'PostgreSQL 队列暂不可读';
+      detail = '队列探测失败或已过期；下方其余节点仍为本轮实测值。';
+    } else if (pipeline.near.length) {
+      cls += ' warn';
+      title = pipeline.near.length > 1 ? '接近阈值（' + pipeline.near.length + ' 处）' : '接近阈值：' + pipeline.near[0];
+      detail = '提醒节点：' + pipeline.near.join('、') + ' 已达提醒线，尚未到告警线。';
+    } else if (pipeline.missing) {
+      cls += ' unknown';
+      title = '主机队列采样缺失';
+      detail = 'MQTT 与 SQLite 的计数暂不可用，只有缓冲与 PostgreSQL 是实测值。';
+    } else {
+      title = total ? '各步无积压' : '本次观测队列为空';
+      detail = total
+        ? 'PostgreSQL 待处理 ' + opsCount(total) + ' 条（均在 7 天内），MQTT 待投递 '
+          + opsCount(pipeline.enqueued) + ' 条，API 缓冲 ' + opsCount(pipeline.buffered) + ' 条。'
+        : '本次观测没有待处理样本；MQTT 待投递 ' + opsCount(pipeline.enqueued) + ' 条。';
     }
-    $('opsTotal').textContent = opsCount(total);
-    $('opsInWindow').textContent = opsCount(inside);
-    $('opsOutsideWindow').textContent = opsCount(outside);
-    $('opsBarIn').style.width = total ? (inside / total * 100) + '%' : '0%';
-    $('opsBarOut').style.width = total ? (outside / total * 100) + '%' : '0%';
-    $('opsBar').setAttribute('aria-label', '待处理共 ' + opsCount(total) + ' 条，其中 7 天内 ' + opsCount(inside) + ' 条，7 天外滞留 ' + opsCount(outside) + ' 条');
-    $('opsVerdict').className = 'ops-verdict' + (outside ? ' warn' : '');
-    $('opsVerdictTitle').textContent = outside ? '发现窗外滞留' : total ? '暂无窗外滞留' : '本次观测队列为空';
-    $('opsVerdictDetail').textContent = outside ? '有 ' + opsCount(outside) + ' 条超过 7 天仍待处理，请排查。'
-      : total ? '待处理样本都在 7 天处理窗口内。' : '本次观测没有待处理样本。';
-    $('opsObserved').textContent = '观测时间：' + beijing(data.observed_at) + ' · 数据每分钟更新';
+    $('opsVerdict').className = cls;
+    $('opsVerdictTitle').textContent = title;
+    $('opsVerdictDetail').textContent = detail;
+
+    $('opsObserved').textContent = '观测时间：' + beijing(data.observed_at)
+      + (data.stores && data.stores.known === true ? '；主机采样 ' + beijing(data.stores.observed_at) : '');
     $('opsObserved').classList.remove('ops-error');
-    var at = Date.parse(data.observed_at);
-    if (Number.isFinite(at)) {
-      var last = state.opsHistory[state.opsHistory.length - 1];
-      if (!last || at > last.at) state.opsHistory.push({ at: at, value: inside });
-      else if (at === last.at) last.value = inside;
-      if (state.opsHistory.length > 30) state.opsHistory.shift();
+    if (pgKnown) {
+      var at = Date.parse(data.observed_at);
+      if (Number.isFinite(at)) {
+        var last = state.opsHistory[state.opsHistory.length - 1];
+        if (!last || at > last.at) state.opsHistory.push({ at: at, value: inside });
+        else if (at === last.at) last.value = inside;
+        if (state.opsHistory.length > 30) state.opsHistory.shift();
+      }
     }
     renderOpsTrend();
   }
 
-  async function loadInboxOperations() {
-    if (!state.token || state.opsBusy) return;
+  async function loadInboxOperations(attemptsLeft) {
+    if (!state.token || state.opsBusy || document.hidden) return;
     stopOpsPolling();
     state.opsBusy = true;
     var requestId = ++state.opsRequestId;
     var token = state.token;
+    var reading = typeof attemptsLeft === 'number';
+    var next = 0;
     try {
-      var data = await api('/inbox-operations');
-      if (state.token === token && state.opsRequestId === requestId) renderInboxOperations(data);
+      var data = await api('/inbox-operations', { method: reading ? 'GET' : 'POST', cache: 'no-store' });
+      if (state.token === token && state.opsRequestId === requestId) {
+        renderInboxOperations(data);
+        if (data && data.sampling) next = reading ? attemptsLeft : 6;
+      }
     } catch (e) {
       if (state.token === token && state.opsRequestId === requestId && e.message !== 'unauthorized') {
         showOpsUnavailable('读取失败', '运行状态读取失败，请稍后刷新');
@@ -665,12 +1111,248 @@
     } finally {
       if (state.opsRequestId === requestId) {
         state.opsBusy = false;
-        startOpsPolling();
+        state.opsTimer = pollObservation(loadInboxOperations, next, 'ops');
       }
     }
   }
 
   $('opsRefresh').addEventListener('click', loadInboxOperations);
+
+  function diskUnknown(message) {
+    $('diskPercent').textContent = '—';
+    $('diskStatus').className = 'disk-status unknown';
+    $('diskStatus').textContent = '磁盘状态未知，请检查监控';
+    $('diskFill').className = 'disk-fill';
+    $('diskFill').style.width = '0%';
+    $('diskTrack').removeAttribute('aria-valuenow');
+    $('diskDetail').textContent = message;
+    diskBreakdownUnknown('磁盘总量未知，分项暂不可核对');
+  }
+
+  var DISK_SEG_MAX = 6;
+  var DISK_HUES = ['var(--disk-c1)', 'var(--disk-c2)', 'var(--disk-c3)', 'var(--disk-c4)', 'var(--disk-c5)', 'var(--disk-c6)'];
+
+  function diskBreakdownUnknown(message) {
+    $('diskBreakdownTime').textContent = message;
+    $('diskBreakdownSum').replaceChildren();
+    $('diskCompose').className = 'disk-compose';
+    $('diskCompose').replaceChildren();
+    $('diskRows').replaceChildren();
+    $('diskBreakdownNote').textContent = '';
+    $('diskBreakdownNote').hidden = true;
+  }
+
+  function diskBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MiB';
+    return (bytes / 1073741824).toFixed(1) + ' GiB';
+  }
+
+  function renderDiskBreakdown(data) {
+    if (data.breakdown_known !== true || !Array.isArray(data.breakdown_categories)
+      || !Number.isFinite(Date.parse(data.breakdown_observed_at))
+      || !Number.isSafeInteger(data.unattributed_bytes) || data.unattributed_bytes < 0
+      || data.breakdown_categories.some(function (item) {
+        return !item || typeof item.label !== 'string' || !Number.isSafeInteger(item.actual_bytes)
+          || item.actual_bytes < 0 || (item.budget_bytes !== null &&
+          (!Number.isSafeInteger(item.budget_bytes) || item.budget_bytes <= 0));
+      })) {
+      diskBreakdownUnknown(data.sampling ? '正在采集磁盘分项' : '分项采样缺失或已过期');
+      return;
+    }
+    var items = data.breakdown_categories.map(function (item) {
+      return { label: item.label, actual: item.actual_bytes, budget: item.budget_bytes };
+    });
+    items.push({ label: '盘级差额／未归因', actual: data.unattributed_bytes, budget: null });
+    items.sort(function (a, b) { return b.actual - a.actual; });
+    var total = items.reduce(function (sum, item) { return sum + item.actual; }, 0);
+    function share(bytes) { return total > 0 ? bytes / total * 100 : 0; }
+    function shareText(bytes) {
+      if (bytes === 0) return '—';
+      var percent = share(bytes);
+      return percent < 0.1 ? '<0.1%' : percent.toFixed(1) + '%';
+    }
+
+    $('diskBreakdownTime').textContent = '分项采样（北京）' + beijing(data.breakdown_observed_at)
+      + (data.sampling ? ' · 正在更新' : '');
+    var sum = $('diskBreakdownSum');
+    sum.replaceChildren();
+    sum.appendChild(document.createTextNode('合计 '));
+    var sumValue = document.createElement('b');
+    sumValue.className = 'num'; sumValue.textContent = diskBytes(total);
+    sum.appendChild(sumValue);
+
+    var compose = $('diskCompose');
+    compose.className = 'disk-compose';
+    compose.replaceChildren();
+    var segments = items.slice(0, DISK_SEG_MAX).map(function (item, index) {
+      return { key: String(index), label: item.label, bytes: item.actual, color: DISK_HUES[index] };
+    });
+    if (items.length > DISK_SEG_MAX) {
+      var tail = items.slice(DISK_SEG_MAX);
+      segments.push({
+        key: 'o', label: '其余 ' + tail.length + ' 项', color: 'var(--disk-c7)',
+        bytes: tail.reduce(function (rest, item) { return rest + item.actual; }, 0)
+      });
+    }
+    segments.forEach(function (segment, index) {
+      var el = document.createElement('span'); el.className = 'disk-seg';
+      el.setAttribute('data-key', segment.key);
+      el.style.setProperty('--c', segment.color);
+      el.title = segment.label + ' · ' + diskBytes(segment.bytes) + ' · 占 ' + share(segment.bytes).toFixed(1) + '%';
+      if (index === segments.length - 1) el.style.flex = '1 1 auto';
+      else el.style.width = share(segment.bytes).toFixed(2) + '%';
+      compose.appendChild(el);
+    });
+
+    var grid = $('diskRows');
+    grid.replaceChildren();
+    var budgeted = 0;
+    items.forEach(function (item, index) {
+      var top = index < DISK_SEG_MAX;
+      var row = document.createElement('div');
+      row.className = 'disk-item';
+      row.setAttribute('data-key', top ? String(index) : 'o');
+      row.style.setProperty('--c', top ? DISK_HUES[index] : 'var(--disk-c7)');
+      row.title = item.label + ' · ' + diskBytes(item.actual) + ' · 占 ' + share(item.actual).toFixed(1) + '%';
+      var fill = document.createElement('span'); fill.className = 'disk-item-fill';
+      fill.style.width = (item.actual > 0 ? Math.max(share(item.actual), 0.6) : 0).toFixed(2) + '%';
+      var dot = document.createElement('span'); dot.className = 'disk-item-dot';
+      var label = document.createElement('span'); label.className = 'disk-item-label'; label.textContent = item.label;
+      var size = document.createElement('span'); size.className = 'disk-item-size num'; size.textContent = diskBytes(item.actual);
+      var ratio = document.createElement('span'); ratio.className = 'disk-item-share num';
+      ratio.textContent = shareText(item.actual);
+      row.append(fill, dot, label, size, ratio);
+      if (item.budget !== null) {
+        budgeted += 1;
+        var percent = item.actual / item.budget * 100;
+        var sub = document.createElement('span');
+        sub.className = 'disk-item-sub' + (percent >= 100 ? ' over' : percent >= 80 ? ' near' : '');
+        sub.textContent = '上限 ' + diskBytes(item.budget) + ' · '
+          + (percent >= 100 ? '超出 ' + diskBytes(item.actual - item.budget) : percent.toFixed(0) + '%');
+        row.appendChild(sub);
+      }
+      grid.appendChild(row);
+    });
+
+    var diskNote = $('diskBreakdownNote');
+    diskNote.textContent = budgeted > 0
+      ? '预算上限已核定 ' + budgeted + ' 项，其余 ' + (items.length - budgeted) + ' 项待建立。'
+      : '预算上限尚未核定（' + items.length + ' 项待建立）。';
+    diskNote.hidden = false;
+  }
+
+  (function () {
+    var grid = $('diskRows');
+    var compose = $('diskCompose');
+    function clear() {
+      compose.classList.remove('hovering');
+      Array.prototype.forEach.call(compose.children, function (seg) { seg.classList.remove('on'); });
+    }
+    grid.addEventListener('mouseover', function (event) {
+      var row = event.target.closest && event.target.closest('.disk-item');
+      if (!row) return;
+      var seg = compose.querySelector('.disk-seg[data-key="' + row.getAttribute('data-key') + '"]');
+      if (!seg || seg.classList.contains('on')) return;
+      clear();
+      compose.classList.add('hovering');
+      seg.classList.add('on');
+    });
+    grid.addEventListener('mouseleave', clear);
+  })();
+
+  function renderDiskCapacity(data) {
+    var valid = data && data.known === true && Number.isFinite(data.total_bytes)
+      && Number.isFinite(data.available_bytes) && Number.isFinite(data.used_percent)
+      && data.total_bytes > 0 && data.available_bytes >= 0 && data.available_bytes <= data.total_bytes
+      && data.used_percent >= 0 && data.used_percent <= 100 && Number.isFinite(Date.parse(data.observed_at));
+    if (!valid) { diskUnknown('监控数据缺失或过期，不能判断当前容量'); return; }
+    var level = data.used_percent >= 90 ? 'critical' : data.used_percent >= 80 ? 'warn' : 'ok';
+    var freeGiB = (data.available_bytes / 1073741824).toFixed(1);
+    $('diskPercent').textContent = data.used_percent.toFixed(1) + '%';
+    $('diskStatus').className = 'disk-status ' + level;
+    $('diskStatus').textContent = level === 'critical' ? '磁盘告急，请立即处理'
+      : level === 'warn' ? '磁盘容量偏高，请尽快检查' : '磁盘容量正常';
+    $('diskFill').className = 'disk-fill ' + level;
+    $('diskFill').style.width = data.used_percent + '%';
+    $('diskTrack').setAttribute('aria-valuenow', String(data.used_percent));
+    $('diskDetail').textContent = '剩余 ' + freeGiB + ' GiB / 总计 ' + (data.total_bytes / 1073741824).toFixed(1)
+      + ' GiB · 采样时间（北京）' + beijing(data.observed_at) + ' · 80% 提醒，90% 告急';
+    renderDiskBreakdown(data);
+  }
+
+  async function loadDiskCapacity(attemptsLeft) {
+    if (!state.token || state.diskBusy || document.hidden) return;
+    if (state.diskTimer) { clearTimeout(state.diskTimer); state.diskTimer = null; }
+    state.diskBusy = true;
+    var requestId = ++state.diskRequestId;
+    var token = state.token;
+    var reading = typeof attemptsLeft === 'number';
+    var next = 0;
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 10000);
+    try {
+      var data = await api('/disk-capacity', { method: reading ? 'GET' : 'POST', cache: 'no-store', signal: controller.signal });
+      if (state.token === token && state.diskRequestId === requestId) {
+        renderDiskCapacity(data);
+        // 主机扫描可达数十秒，快轮窗口必须盖住它；标记文件一消失 sampling 即转 false，轮询自然停止
+        if (data && data.sampling) next = reading ? attemptsLeft : 36;
+      }
+    } catch (e) {
+      if (state.token === token && state.diskRequestId === requestId && e.message !== 'unauthorized') {
+        diskUnknown('读取失败，请检查服务器监控或稍后刷新');
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (state.diskRequestId === requestId) {
+        state.diskBusy = false;
+        state.diskTimer = pollObservation(loadDiskCapacity, next, 'disk');
+      }
+    }
+  }
+
+  $('diskRefresh').addEventListener('click', loadDiskCapacity);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      stopOpsPolling();
+      clearTimeout(state.diskTimer);
+      state.diskTimer = null;
+      return;
+    }
+    // 回到前台只补当前页签的读数，隐藏期间不动其他页
+    if (state.tab === 'disk') loadDiskCapacity();
+    else if (state.tab === 'ops') loadInboxOperations();
+    else if (state.current) startPolling();
+    else loadRecent();
+  });
+
+  /* ---------------- 页签 ---------------- */
+
+  var TABS = ['disk', 'ops', 'alarms'];
+
+  function setTab(name) {
+    if (TABS.indexOf(name) < 0) name = 'disk';
+    state.tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (tab) {
+      var on = tab.getAttribute('data-tab') === name;
+      tab.classList.toggle('on', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (panel) {
+      panel.hidden = panel.getAttribute('data-panel') !== name;
+    });
+    // 离开告警页就停掉逐条轮询，切回来再按当前状态恢复
+    if (name !== 'alarms') stopPolling();
+    window.scrollTo(0, 0);
+    if (name === 'disk') loadDiskCapacity();
+    else if (name === 'ops') loadInboxOperations();
+    else { renderCurrent(); if (state.current) startPolling(); loadRecent(); }
+    try { history.replaceState(null, '', '#' + name); } catch (e) { /* file:// 下可能被拒，页签仍可切换 */ }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (tab) {
+    tab.addEventListener('click', function () { setTab(tab.getAttribute('data-tab')); });
+  });
 
   /* ---------------- 主站会话与返回 ---------------- */
 
@@ -678,6 +1360,9 @@
     state.token = '';
     stopPolling();
     stopOpsPolling();
+    if (state.diskTimer) { clearTimeout(state.diskTimer); state.diskTimer = null; }
+    state.diskRequestId++;
+    state.diskBusy = false;
     state.opsRequestId++;
     state.opsBusy = false;
     clearTimeout(searchTimer);
@@ -850,7 +1535,7 @@
     var body = $('currentBody');
     var v = state.current;
     if (!v) {
-      body.innerHTML = '<div class="skeleton">还没有演示告警。左侧选设备、点「创建演示告警」即可。</div>';
+      body.innerHTML = '<div class="skeleton">暂无活动告警</div>';
       $('pollHint').textContent = '';
       return;
     }
@@ -900,9 +1585,9 @@
     if (ins.reason_text) {
       html += '<div class="insight-note ' + (ins.task_status === 'degraded' ? 'err' : 'warn') + '">' + esc(ins.reason_text) + '</div>';
     } else if (pending) {
-      html += '<div class="insight-note">解读任务已排队，模型出结果后这块会自动刷新（固定解读通常几秒内完成）。</div>';
+      html += '<div class="insight-note">解读任务已排队，出结果后自动刷新。</div>';
     } else if (ins.empty) {
-      html += '<div class="insight-note">这条告警还没有解读结果。若解读开关已关闭，属于预期。</div>';
+      html += '<div class="insight-note">暂无解读结果。</div>';
     }
 
     if (ins.conclusion && ins.conclusion.length) {
@@ -962,6 +1647,8 @@
 
   function startPolling(immediate) {
     stopPolling();
+    // 当前告警只在告警页签上轮询；别的页签看不到它，没必要拉
+    if (state.tab !== 'alarms') return;
     var v = state.current;
     if (!v) return;
     var ins = v.interpretation || {};
@@ -1008,7 +1695,7 @@
 
   function renderRecent(rows) {
     if (!rows.length) {
-      $('recentBody').innerHTML = '<tr><td colspan="7" class="skeleton">还没有演示告警记录</td></tr>';
+      $('recentBody').innerHTML = '<tr><td colspan="7" class="skeleton">暂无记录</td></tr>';
       return;
     }
     $('recentBody').innerHTML = rows.map(function (v) {
@@ -1037,9 +1724,11 @@
     $('who').textContent = state.actor ? '操作账号 ' + state.actor : '';
     $('logout').hidden = false;
     $('rid').value = state.requestId;
+    // 默认落在服务器磁盘；带 #ops / #alarms 可直接打开对应页签
+    var initial = (window.location.hash || '').replace('#', '');
+    setTab(TABS.indexOf(initial) >= 0 ? initial : 'disk');
     await loadDevices('');
     $('deviceList').innerHTML = '';
-    await loadRecent();
     var active = null;
     try {
       var data = await api('/alarms?scope=active');
@@ -1052,7 +1741,6 @@
     } else {
       renderCurrent();
     }
-    if (state.token) loadInboxOperations();
   }
 
   if (state.token) {
@@ -1061,6 +1749,18 @@
     returnToLogin();
   }
 })();
+</script>
+<script>
+/* 域名入口在 </body> 前注入 <footer class="icp-footer">，带内联样式会露出一条独立横条。
+   这里把它的内容原样搬进 .site-foot，号码与工信部链接仍以注入 HTML 为准；
+   注入缺失时（本地 dev / IP 入口）保留 HTML 里的兜底备案号，页脚不会只剩一个分隔点。 */
+document.addEventListener('DOMContentLoaded', function () {
+  var node = document.querySelector('.icp-footer');
+  var foot = document.getElementById('siteFoot');
+  if (!node || !foot) return;
+  document.getElementById('siteFootIcp').innerHTML = node.innerHTML.trim();
+  node.remove();
+});
 </script>
 </body>
 </html>

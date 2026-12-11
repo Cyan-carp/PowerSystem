@@ -1,9 +1,16 @@
 # Base installation only. Existing production requires the active stage7/8/9
 # overlays and fixed images; see deploy/README.md before recreating api.
+x-project-logging: &project-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 name: powersystem-stage4
 
 services:
   emqx:
+    logging: *project-logging
     image: emqx:5.8.8
     hostname: node1.emqx.com
     environment:
@@ -17,6 +24,7 @@ services:
     restart: unless-stopped
 
   tdengine:
+    logging: *project-logging
     image: tdengine/tsdb:3.4.2.8
     environment:
       TAOS_ROOT_PASSWORD: ${TDENGINE_ROOT_PASSWORD:?set TDENGINE_ROOT_PASSWORD}
@@ -32,6 +40,7 @@ services:
     restart: unless-stopped
 
   postgres:
+    logging: *project-logging
     image: postgres:17.6
     environment:
       POSTGRES_DB: powersystem
@@ -47,6 +56,7 @@ services:
     restart: unless-stopped
 
   redis:
+    logging: *project-logging
     image: redis:7.4.5-alpine
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
     environment:
@@ -61,6 +71,7 @@ services:
     restart: unless-stopped
 
   ai-predict:
+    logging: *project-logging
     build:
       context: ../../03-ai-prediction
     environment:
@@ -75,6 +86,7 @@ services:
     restart: unless-stopped
 
   ai-trainer:
+    logging: *project-logging
     build:
       context: ../../03-ai-prediction
       dockerfile: trainer/Dockerfile
@@ -94,6 +106,7 @@ services:
     restart: unless-stopped
 
   gateway:
+    logging: *project-logging
     build:
       context: ../../02-backend
       args:
@@ -121,6 +134,7 @@ services:
     restart: unless-stopped
 
   api:
+    logging: *project-logging
     build:
       context: ../../02-backend
       args:
@@ -138,6 +152,8 @@ services:
       - feishu_business_token
     volumes:
       - api-state:/data
+      - /var/lib/powersystem-capacity/dashboard:/run/powersystem-capacity:ro
+      - /run/powersystem-observation-requests:/run/powersystem-observation-requests:rw
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -152,6 +168,7 @@ services:
     restart: unless-stopped
 
   simulator:
+    logging: *project-logging
     build:
       context: ../../01-data-chain/simulator
     command:
@@ -170,6 +187,9 @@ services:
       - /data/simulator.sqlite
       - --fault-labels
       - /data/fault-labels.csv
+      - --generated-retention-enabled
+      - --generated-retention-days
+      - "7"
     volumes:
       - simulator-state:/data
     depends_on:
@@ -177,6 +197,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    logging: *project-logging
     build:
       context: ..
     ports:
@@ -191,6 +212,7 @@ services:
     restart: unless-stopped
 
   node-exporter:
+    logging: *project-logging
     image: prom/node-exporter:v1.9.1
     command: ["--path.procfs=/host/proc", "--path.sysfs=/host/sys", "--path.rootfs=/host/root", "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/credentials/.+)($$|/)"]
     pid: host
@@ -201,6 +223,7 @@ services:
     restart: unless-stopped
 
   prometheus:
+    logging: *project-logging
     image: prom/prometheus:v3.6.0
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
     ports:
@@ -215,6 +238,7 @@ services:
     restart: unless-stopped
 
   alertmanager:
+    logging: *project-logging
     image: prom/alertmanager:v0.28.1
     command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
     volumes:
@@ -224,6 +248,7 @@ services:
     restart: unless-stopped
 
   feishu-adapter:
+    logging: *project-logging
     build:
       context: ../../05-feishu-notification/feishu-adapter
     secrets:
@@ -238,6 +263,7 @@ services:
     restart: unless-stopped
 
   grafana:
+    logging: *project-logging
     image: grafana/grafana:12.1.1
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
@@ -255,6 +281,7 @@ services:
     restart: unless-stopped
 
   backup-helper:
+    logging: *project-logging
     profiles: [maintenance]
     image: python:3.12-slim
     volumes:

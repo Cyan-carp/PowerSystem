@@ -222,7 +222,7 @@ func parseAvailabilitySample(row []any, statusIndex int) (samplePoint, error) {
 }
 
 func (s *Server) availability(c *gin.Context) {
-	start, end, valid := s.reportWindow(c)
+	start, end, valid := s.availabilityWindow(c)
 	if !valid {
 		return
 	}
@@ -494,6 +494,23 @@ func (s *Server) reportWindow(c *gin.Context) (time.Time, time.Time, bool) {
 		return time.Time{}, time.Time{}, false
 	}
 	return start.UTC(), end.UTC(), true
+}
+
+// availabilityWindow 只在调用方完全没有给出窗口时把默认窗口收到整点。
+// 滚动的 [now-7d, now] 两端各切中一个未封闭小时，读取小时汇总时每台设备要
+// 补两次原始区间查询；对齐后两端都落在已封闭的桶上，可直接命中汇总。
+// 显式传入的 start/end 保持调用方给的边界，不做隐式改写；告警及时率仍走
+// reportWindow，它的 end 同时是「平台记录生命周期截至时刻」，不随本函数变动。
+func (s *Server) availabilityWindow(c *gin.Context) (time.Time, time.Time, bool) {
+	start, end, valid := s.reportWindow(c)
+	if !valid {
+		return time.Time{}, time.Time{}, false
+	}
+	if c.Query("start") == "" && c.Query("end") == "" {
+		end = end.Truncate(time.Hour)
+		start = end.AddDate(0, 0, -7)
+	}
+	return start, end, true
 }
 
 func scopeLabel(deviceID int64, station string) string {
