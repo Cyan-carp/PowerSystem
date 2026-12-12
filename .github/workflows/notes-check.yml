@@ -4,8 +4,8 @@ on:
   push:
     paths:
       - "notes/**"
-      - "shared-memory/**"
-      - "agent-governance/**/*.md"
+      - "memory/**"
+      - "agents/**/*.md"
       - "tools/note-governance/**"
       - "tools/note-graph/**"
       - "README.md"
@@ -18,8 +18,8 @@ on:
   pull_request:
     paths:
       - "notes/**"
-      - "shared-memory/**"
-      - "agent-governance/**/*.md"
+      - "memory/**"
+      - "agents/**/*.md"
       - "tools/note-governance/**"
       - "tools/note-graph/**"
       - "README.md"

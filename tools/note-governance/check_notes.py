@@ -15,8 +15,8 @@ Usage:
 1. `notes/` Vault：元数据、重名、目录索引、双链、Markdown 链接、章节锚点、
    可达性、迁移残留、验收清单来源。
 2. 库外项目 Markdown：根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、
-   `deploy/`、`tools/`、`agent-governance/` 和 `shared-memory/` 三个入口文件中的链接。
-3. `shared-memory/conversations/` 会话历史：只做统计，不回判历史旧路径。
+   `deploy/`、`tools/`、`agents/` 和 `memory/` 三个入口文件中的链接。
+3. `memory/conversations/` 会话历史：只做统计，不回判历史旧路径。
 
 退出码 1 表示存在错误；警告不改变退出码。
 """
@@ -61,7 +61,7 @@ SKIP_PARTS = {
     "site",
 }
 WORKSPACE_ENTRIES = ("README.md", "AGENTS.md", "SKILL.md")
-WORKSPACE_TREES = ("stages", "deploy", "tools", "agent-governance")
+WORKSPACE_TREES = ("stages", "deploy", "tools", "agents")
 SHARED_ENTRIES = ("README.md", "workbuddy-collaboration.md", "project-memory.md")
 ENTRY_NOTES = ("00-项目笔记总入口.md", "00-当前系统状态.md")
 
@@ -219,7 +219,7 @@ def run(root: Path = ROOT, ci_mode: bool = False, verbose: bool = False) -> tupl
     manifest = root / "tools/note-governance/workspace-links.json"
     migration = root / "tools/note-governance/migration-map.json"
     checklist = vault / "02-工程规范边界与验收治理/项目验收与收尾清单"
-    shared = root / "shared-memory"
+    shared = root / "memory"
     issues: list[Issue] = []
     stats: Counter = Counter()
 

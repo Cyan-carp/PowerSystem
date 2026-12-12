@@ -52,13 +52,13 @@
 
 **库外项目 Markdown**
 
-- 根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、`deploy/`、`tools/`、`agent-governance/` 以及 `shared-memory/` 三个入口文件。
+- 根 `README.md`/`AGENTS.md`/`SKILL.md`、`stages/`、`deploy/`、`tools/`、`agents/` 以及 `memory/` 三个入口文件。
 - `node_modules`、`artifacts`、`dist`、`build` 等依赖与生成目录不参与判定。
 - 库外 Markdown 的双链**一律记警告**（GitHub 不解析），不论目标是笔记还是工作区路径；目标存在性另行判定：笔记按 Vault 规则解析，工作区路径按仓库根检查，缺失记断链。可点击性与目标存在性分开报告。
 
 **会话历史**
 
-- `shared-memory/conversations/` 只统计本地链接可解析数，不回判历史旧路径。
+- `memory/conversations/` 只统计本地链接可解析数，不回判历史旧路径。
 
 ## 部署日志索引与时间轴
 
@@ -94,7 +94,7 @@ python -B tools/note-graph/build_graph.py
 
 `build_workspace_links.py` 只在工作区目标或代理关系变化时执行，避免无关生成噪音。`build_graph.py` 的 `generated` 记录真实生成时间（UTC、ISO 8601）；`inputDigest` 按笔记路径与字节内容计算，输入未变时沿用上次时间，因此重复生成字节一致。它表示图谱生成时间，不是生产更新时间。图谱只画 Obsidian 双链，`stats.broken` 同时包含目标页缺失与章节缺失，并分别给出 `brokenTargets`、`brokenAnchors`；章节失效时仍保留该边（目标页存在），只在 `broken` 中记一笔，所以边数不等于有效链接数。章节判定与检查器共用 `note_links`。
 
-GitHub Actions 在 `notes/**`、`shared-memory/**`、`agent-governance/**/*.md`、`tools/note-governance/**`、`tools/note-graph/**`、`README.md`、`AGENTS.md`、`SKILL.md`、`stages/**/*.md`、`deploy/**/*.md`、`tools/**/*.md` 或本工作流变更时，依次跑解析回归测试、`build_log_index.py --check` 与 `check_notes.py --ci`（`.github/workflows/notes-check.yml`）。生成检查是只读的，失败表示“有人改了目录却没重新生成”，不会自动改写文件。仓库未核实远端分支保护，因此只能确认“工作流失败”，不能宣称“已强制阻断合并”。
+GitHub Actions 在 `notes/**`、`memory/**`、`agents/**/*.md`、`tools/note-governance/**`、`tools/note-graph/**`、`README.md`、`AGENTS.md`、`SKILL.md`、`stages/**/*.md`、`deploy/**/*.md`、`tools/**/*.md` 或本工作流变更时，依次跑解析回归测试、`build_log_index.py --check` 与 `check_notes.py --ci`（`.github/workflows/notes-check.yml`）。生成检查是只读的，失败表示“有人改了目录却没重新生成”，不会自动改写文件。仓库未核实远端分支保护，因此只能确认“工作流失败”，不能宣称“已强制阻断合并”。
 
 ## 本地强制点
 

@@ -11,7 +11,7 @@ An integrated operations platform for renewable-energy assets — monitoring, al
 
 <p><i>合成数据演示 · 生产能力按权限开放 · 发布证据可回溯</i></p>
 
-[English](#english) | 中文说明
+[English](#english) | 中文说明 | [项目文档导览](notes/00-项目笔记总入口.md)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-495057?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vue%203%20%C2%B7%20Go%20%C2%B7%20Python-1c7ed6?style=flat-square)
@@ -154,10 +154,10 @@ npm run dev                       # http://127.0.0.1:5173
 | 初次使用平台 | [平台使用手册](notes/03-平台使用运维与二次开发手册/平台使用手册.md) |
 | 修改代码或新增功能 | [平台运维与二次开发手册](notes/03-平台使用运维与二次开发手册/平台运维与二次开发手册.md) |
 | 了解目录划分依据 | [项目目录导航](notes/00-项目目录导航.md) |
-| 让开发 agent 接手或协作 | [AGENTS.md](AGENTS.md) · [Agent 治理入口](agent-governance/README.md) |
+| 让开发 agent 接手或协作 | [AGENTS.md](AGENTS.md) · [Agent 治理入口](agents/README.md) |
 | 按阶段排查遥测离线与队列问题 | [修复专题](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/00-索引·遥测链路可靠性修复.md) · [新对话接续](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/03-跨对话交接/00-TR当前接续入口.md) · [S01交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/01-S01监控与失败状态/04-TR-S01阶段交接.md) · [S02交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/02-S02维护门禁与超时/04-TR-S02阶段交接.md) · [S03交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/03-S03公平调度与可重试机制/04-TR-S03阶段交接.md) · [S04交接](notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/02-分阶段实施/04-S04容量恢复与实时通道/04-TR-S04阶段交接.md) |
 | 查看当前发布、镜像与开关 | [当前系统状态](notes/00-当前系统状态.md)（明细分卷在 `notes/06-当前系统状态/`） |
-| 了解演示数据可丢弃与容量治理要求 | [能力、数据与服务器边界](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) · [项目公共记忆](shared-memory/project-memory.md) |
+| 了解演示数据可丢弃与容量治理要求 | [能力、数据与服务器边界](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) · [项目公共记忆](memory/project-memory.md) |
 | 按阶段阅读源码说明（一至五） | [阶段一](stages/01-data-chain/README.md) · [阶段二](stages/02-backend/README.md) · [阶段三](stages/03-ai-prediction/README.md) · [阶段四](stages/04-frontend/README.md) · [阶段五](stages/05-feishu-notification/README.md) |
 | 按阶段阅读源码说明（六至十） | [阶段六](stages/06-security-recovery/README.md) · [阶段七](stages/07-agent/README.md) · [阶段八](stages/08-agent-rag/README.md) · [阶段九](stages/09-ops-agent/README.md) · [阶段十](stages/10-security-agent/README.md) |
 | 开发 Windows 桌面客户端（阶段十一） | [源码、构建与测试](stages/11-desktop-client/README.md) |
@@ -210,11 +210,11 @@ PowerSystem/
 │   ├── 11-desktop-client/  Windows 桌面客户端
 │   └── 12-android-client/  Android 客户端（WebView 外壳）
 ├── notes/          Obsidian 笔记库（设计、验收、部署日志、手册）
-├── agent-governance/  开发 agent 的工作流、工具和交接模板
+├── agents/  开发 agent 的工作流、工具和交接模板
 ├── artifacts/      阶段快照与批次证据（不入库；本机现存 2026-12 批次，9～11 月已归档，说明见 notes/02-工程规范边界与验收治理/运行产物说明/）
 ├── deploy/         边缘服务器部署配置
 ├── tools/          笔记治理与知识图谱校验
-├── shared-memory/  跨会话过程记录（不作验收依据）
+├── memory/  跨会话过程记录（不作验收依据）
 └── backups/        备份登记表（包体不入库）
 ```
 
@@ -250,7 +250,7 @@ All fleet data in this repository is synthetic and must not be used as a basis f
 
 Historical synthetic data in the current demo environment may be cleared within an authorized task when preserving it materially blocks development or repair. Scheduled cleanup, capacity monitoring and full-disk prevention remain product requirements; see the [data and server policy](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) for scope and safeguards.
 
-For development-agent onboarding, start with [AGENTS.md](AGENTS.md) and follow the [governance guide](agent-governance/README.md) for solo work, collaboration, tools and handoff templates.
+For development-agent onboarding, start with [AGENTS.md](AGENTS.md) and follow the [governance guide](agents/README.md) for solo work, collaboration, tools and handoff templates.
 
 Desktop packages and Android APKs are produced separately from the source repository. The internal Windows package is unsigned, has no automatic updates and requires the online platform; system notification delivery is best effort. Desktop source and development instructions are in [stage eleven](stages/11-desktop-client/README.md).
 

@@ -24,8 +24,8 @@ updated: 2026-11-23
 依次读取并核对实际工作区：
 
 1. 仓库根 `AGENTS.md` 与 [[00-当前系统状态]]，按任务读取状态分卷。
-2. `shared-memory/workbuddy-collaboration.md`、`shared-memory/project-memory.md`。
-3. 当前对话记忆：`shared-memory/conversations/2026-11-22/2026-11-22-Agent引用资料库核对.md`。如果所有者转交时另建对话，按根约定新建独立记忆，记录本页与这份来源记忆的引用，不覆盖其他对话文件。
+2. `memory/workbuddy-collaboration.md`、`memory/project-memory.md`。
+3. 当前对话记忆：`memory/conversations/2026-11-22/2026-11-22-Agent引用资料库核对.md`。如果所有者转交时另建对话，按根约定新建独立记忆，记录本页与这份来源记忆的引用，不覆盖其他对话文件。
 4. [[02-工程规范边界与验收治理/项目工程规范/04-生产发布与恢复/01-上传服务器与分级发布规范]]、当批上传定位卡，以及阶段四部署 README。
 5. `stages/08-agent-rag/README.md`、`scripts/knowledge.py`、`scripts/audit-v4-knowledge.py`、`rag_agent/knowledge.py`、`knowledge/sources.json` 和实际生产冻结配置中相关的路径与挂载。
 
@@ -209,7 +209,7 @@ Codex 收到交付后集中核对以下事项；有既有明确证据的部分�
 ```text
 请按 notes/01-项目调研规划与开发建设记录/专项修复-RAG知识库资料更新/03-RAG知识库更新实施计划.md 实施本次平台 RAG 知识更新，含候选构建与生产实际知识别名更新，完成后交付 Codex 校对。
 
-先读仓库 AGENTS.md、当前系统状态、shared-memory/workbuddy-collaboration.md、shared-memory/project-memory.md，以及 shared-memory/conversations/2026-11-22/2026-11-22-Agent引用资料库核对.md。按仓库约定建立你所在新对话的独立记忆；不要改写其他对话记忆。
+先读仓库 AGENTS.md、当前系统状态、memory/workbuddy-collaboration.md、memory/project-memory.md，以及 memory/conversations/2026-11-22/2026-11-22-Agent引用资料库核对.md。按仓库约定建立你所在新对话的独立记忆；不要改写其他对话记忆。
 
 Workbuddy 负责实施、自检和交付；Codex 在交付后集中校对。本轮不要求并行代理、不持续监视。范围按计划的18个候选逻辑来源推进，退出两份历史分卷；混合历史内容按章节筛选并保留来源映射，不能只改摘要或路径就宣称更新完成。
 
