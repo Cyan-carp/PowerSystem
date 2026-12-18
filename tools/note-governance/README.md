@@ -98,7 +98,7 @@ GitHub Actions 在 `notes/**`、`memory/**`、`agents/**/*.md`、`tools/note-gov
 
 ## 本地强制点
 
-上面的 CI 只在 `push` / `pull_request` 触发，而本项目发布期间的提交都在 `codex/local-full`——该分支被 `.git/hooks/pre-push` 按设计禁止推送（与 `origin/main` 差 80 余个提交）。**检测器齐全，触发器不在**：161 批次只写了回执页、没登记 `log-catalog.json`，`build_log_index.py --check` 当时就会报错，但没人跑，索引与图谱停在 160。
+上面的 CI 只在 `push` / `pull_request` 触发，而发布期间的提交在同步到 `origin/main` 之前远端 CI 看不到。**检测器齐全，触发器不在**：161 批次只写了回执页、没登记 `log-catalog.json`，`build_log_index.py --check` 当时就会报错，但没人跑，索引与图谱停在 160。
 
 补的办法只有一条：把同一组检查放到本地、由动作触发。
 
