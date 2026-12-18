@@ -92,7 +92,7 @@ An integrated operations platform for renewable-energy assets — monitoring, al
 
 浏览器访问 [平台网站](https://www.cyancarp.cn/)，使用已有账号登录。Windows 用户可安装团队交付包中的 `PowerSystem-Desktop-0.2.0-x64-Setup.exe`，安装后以同一账号访问平台，无需在本机部署后端或安装开发工具；Android 用户可按[阶段十二说明](stages/12-android-client/README.md)自行构建并安装 APK，首次启动时确认服务器地址即可。
 
-本机团队包位于项目根目录 `PowerSystem-Desktop-0.2.0-Team.zip`，内含安装程序、校验摘要与 `TEAM-GUIDE.md`；安装、升级与回退按包内指南执行。客户端使用说明见 [平台使用手册](notes/03-平台使用运维与二次开发手册/平台使用手册.md)。
+本机团队包位于 Git 忽略的 `artifacts/v5-桌面客户端/S03-联合验收-20261027-r1/team-delivery/PowerSystem-Desktop-0.2.0-Team.zip`，内含安装程序、校验摘要与 `TEAM-GUIDE.md`；安装、升级与回退按包内指南执行。客户端使用说明见 [平台使用手册](notes/03-平台使用运维与二次开发手册/平台使用手册.md)。
 
 ### 本地开发前置条件
 

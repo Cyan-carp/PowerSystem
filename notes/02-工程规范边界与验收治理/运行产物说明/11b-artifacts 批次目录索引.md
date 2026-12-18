@@ -5,7 +5,7 @@ tags:
   - 索引
 status: 现行
 scope: 跨版本
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # artifacts 批次目录索引（自动生成 · 11 续页）

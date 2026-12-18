@@ -1,13 +1,10 @@
 # 源网智联 · 前端（第四阶段）
 
-> **home-dev开发**：依赖已迁到远端；当前连接命令见[远程开发说明](../02-backend/deploy/home-dev/README.md)。本页原本地Compose/preflight仅适用于有意启动本地引擎的模式，不用于home-dev日常连接。前端可直接经隧道连接远端API。
-
-
 新能源场站云边协同智能运维平台的前端：**浅色控制台**（灰蓝底、白卡片、蓝色主色、环图与面积图）。
 Vue 3 + Vite + TypeScript，**不带 UI 组件库与图表库**——`Drawer` / `StatusChip` / `ToastHost` /
 `PowerChart` / `DonutGauge` / `Icon` 都是本目录自研。
 
-> 接口按 `stages/02-backend` 的 Gin 路由逐条对齐，本地跑同契约的假后端（合成数据，不连生产、不落盘）。
+> 接口按 `stages/02-backend` 的 Gin 路由逐条对齐；本机 Mock 可用合成数据离线联调。
 > 逐条对照见 [API-INVENTORY-20261029.md](./API-INVENTORY-20261029.md)，新旧能力差异与逐轮补齐见
 > [PARITY-20261029.md](./PARITY-20261029.md)，视觉决策日志见 [DESIGN.md](./DESIGN.md)。
 >
@@ -15,16 +12,27 @@ Vue 3 + Vite + TypeScript，**不带 UI 组件库与图表库**——`Drawer` / 
 
 ## 快速开始
 
+需要 Node.js 20.19+ 或 22.12+。依赖未安装时，先在 `stages/04-frontend` 运行 `npm ci`。本机系统 Node 22.11 低于 Vite 8 要求时，用托管 Node 22.22 跑构建。
+
+### 日常开发：连接 home-dev API
+
+具备 `home-dev` 的 SSH 访问权限后，按 [home-dev 连接手册](../02-backend/deploy/home-dev/README.md)的方式 A 建立隧道、核对 API 并启动 Vite。打开 <http://127.0.0.1:5173/>，使用开发环境账号登录。
+
+### 离线联调：使用本机 Mock
+
+仅在本机已有 `dev/mock-server.mjs` 时使用以下命令。`dev/` 被 Git 忽略，新检出的仓库不会带这个文件。Vite 的 `/api` 与 `/ws` 默认代理到 `http://127.0.0.1:8080`；从 home-dev 切回时，把 `VITE_API_TARGET` 恢复为该地址后重启 Vite。
+
 ```bash
-# 终端 1：假后端，监听 127.0.0.1:8080（刻意不入库，见 .gitignore 的 stages/04-frontend/dev/）
+# 终端 1：假后端，监听 127.0.0.1:8080
 node dev/mock-server.mjs
 
 # 终端 2：前端，监听 127.0.0.1:5173（已固定 5173，strictPort）
 npm run dev
 ```
 
-打开 <http://127.0.0.1:5173/>，首次可用任意演示账号和非空密码登录；本机假后端在内存中记住该账号密码，后续登录会核对，重启假后端后重置。
-`/api` 与 `/ws` 由 Vite 代理到 `VITE_API_TARGET`（默认 `http://127.0.0.1:8080`）。
+打开 <http://127.0.0.1:5173/>，首次可用任意演示账号和非空密码登录；本机 Mock 在内存中记住该账号密码，后续登录会核对，重启 Mock 后重置。改动本机 Mock 后运行 `node --check dev/mock-server.mjs`。
+
+### 演示登录与本地检查
 
 登录页默认预填演示账号 `user`；演示密码从本目录已被 Git 忽略的 `.env.local` 中读取 `VITE_DEMO_PASSWORD`，未配置则密码为空。该变量在开发启动或构建时注入，构建机器须自行配置，不能把实际口令写入源码或提交配置文件。注入后的口令可从浏览器产物读取——这是 2026-12-01 所有者接受并**长期保留**的已知代价，不再要求"演示结束即清除配置并换口令"；但该账号只用于演示，不得承载真实业务数据、不得用于敏感操作，取舍记录见[已知限制与未生效改动](../../notes/06-当前系统状态/04-已知限制与未生效改动.md)。
 
@@ -32,10 +40,7 @@ npm run dev
 npm run typecheck   # vue-tsc --noEmit
 npm run build       # 先 typecheck 再 vite build，产物在 dist/
 npm run test        # vitest（tests/ 下按模块拆分）
-node --check dev/mock-server.mjs   # 改过假后端务必跑
 ```
-
-需要 Node.js 20.19+ 或 22.12+；本机系统 Node 22.11 低于 Vite 8 要求时，用托管 Node 22.22 跑构建。
 
 ## 页面
 

@@ -1,6 +1,6 @@
 # PowerSystem Docker远程连接手册
 
-更新：2026-10-30（America/Los_Angeles；北京时间2026-10-31）。当前开发中间件位于home-dev，生产仍在独立VM117。本文件是后续本地启动后端、连接和管理开发Docker的固定命令入口。先读本文件再选择开发方式；本机默认使用home-dev远端依赖，本机Docker Desktop可保持关闭。
+更新：2026-12-15（当前清空状态；原更新 2026-10-30）。**2026-12-15 所有者授权清空了 home-dev 上全部 Docker 对象**（PowerSystem 5 容器 + 7 卷、同宿主另一项目 6 容器 + 2 卷、全部镜像与自定义网络），复核 `containers=0 / volumes=0 / images=0`，远端原生 `stage2-api` 亦失去依赖。本手册保留为重建与连接步骤：重建前不可按第 2–4 节连接，须先按第 5 节 Compose 重建中间件；日常前端开发用 `stages/04-frontend` 的 mock-server（5173 + 8080），不依赖 Docker。生产仍在独立 VM117。
 
 ## 1. 环境与连接
 
