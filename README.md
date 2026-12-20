@@ -11,7 +11,7 @@ An integrated operations platform for renewable-energy assets — monitoring, al
 
 <p><i>合成数据演示 · 生产能力按权限开放 · 发布证据可回溯</i></p>
 
-[English](#english) | 中文说明 | [项目文档导览](notes/00-项目笔记总入口.md)
+[English](README.en.md) | 中文说明 | [项目文档导览](notes/00-项目笔记总入口.md)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-495057?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vue%203%20%C2%B7%20Go%20%C2%B7%20Python-1c7ed6?style=flat-square)
@@ -178,7 +178,6 @@ npm run dev                       # http://127.0.0.1:5173
 - [疑难解答](#疑难解答)
 - [开发文档](#开发文档)
 - [数据与使用边界](#数据与使用边界)
-- [English](#english)
 
 ```
 PowerSystem/
@@ -203,41 +202,3 @@ PowerSystem/
 ├── memory/  跨会话过程记录（不作验收依据）
 └── backups/        备份登记表（包体不入库）
 ```
-
-## English
-
-**PowerSystem** is an integrated operations platform for renewable-energy assets: telemetry ingestion, time-series storage, alarm lifecycle, health scoring, failure prediction, LLM-based alarm interpretation, and guarded automation.
-
-Devices publish over MQTT to EMQX; a Go gateway writes to TDengine and fans out to PostgreSQL, Redis and WebSocket clients; a Vue 3 console renders the data; Python agents answer questions, run scheduled jobs and review high-risk actions with a separate security model.
-
-The platform is available in a browser and through an Electron-based Windows desktop client, which adds tray controls, system notifications and native file saving. A WebView-based Android client reuses the same web interface.
-
-**Highlights**
-
-- End-to-end chain: ingest → store → detect → explain → act → review
-- 143 synthetic devices across 5 stations, 5-second sampling, replay on reconnect
-- Layered answers that separate verified facts from unverified explanation
-- Reports reuse the overview's first calculation, keep results for the page session, and export CSV in the browser
-- Sensitive assistant actions require explicit approval and leave an audit trail; enabled actions are listed on the current status page
-- Windows and Android clients that reuse the same web interface
-- Releases are traceable by batch and evidence; the checks and backup status actually performed are recorded per batch
-
-**Quick start**
-
-To use the platform, open the [website](https://www.cyancarp.cn/) or install the Windows team package and sign in with an existing account. Desktop installation does not require the development tools below; installation and upgrade instructions are included in `TEAM-GUIDE.md`.
-
-For local development, read the [home-dev guide](stages/02-backend/deploy/home-dev/README.md) first and choose either the remote API or the local backend workflow; then start the Vue frontend.
-
-Development requirements depend on the selected workflow. The frontend requires Node.js 20.19+ or 22.12+; API and WebSocket proxy targets are configured as described in the home-dev guide.
-
-**Notes**
-
-All fleet data in this repository is synthetic and must not be used as a basis for real plant operations. Runtime status and enabled capabilities are maintained only on the linked current status page. Source code, configuration templates and notes are public; models, credentials, data volumes and evidence bundles are not. Start from the [current system status](notes/00-当前系统状态.md) and the [project directory guide](notes/00-项目目录导航.md).
-
-Historical synthetic data in the current demo environment may be cleared within an authorized task when preserving it materially blocks development or repair. Scheduled cleanup, capacity monitoring and full-disk prevention remain product requirements; see the [data and server policy](notes/02-工程规范边界与验收治理/项目工程规范/05-安全与能力边界/01-能力数据与服务器边界.md) for scope and safeguards.
-
-For development-agent onboarding, start with [AGENTS.md](AGENTS.md) and follow the [governance guide](agents/README.md) for solo work, collaboration, tools and handoff templates.
-
-Desktop packages and Android APKs are produced separately from the source repository. The internal Windows package is unsigned, has no automatic updates and requires the online platform; system notification delivery is best effort. Desktop source and development instructions are in [stage eleven](stages/11-desktop-client/README.md).
-
-Release and rollback records for the telemetry reliability work are documented in [遥测可靠性发布与前滚门禁](notes/04-系统部署发布备份与变更记录/部署与运维日志/05-发布工具链与文档治理/01-发布机制与门禁/53-遥测可靠性修复发布与前滚门禁.md); current runtime status is maintained on the [current system status](notes/00-当前系统状态.md) page.
