@@ -765,7 +765,7 @@ const alarmTone = (alarm: Alarm) => toneOf(alarm.level)
   color: var(--ink-3);
 }
 
-@media (max-width: 1180px) {
+@container business (max-width: 1180px) {
   .detail-grid,
   .two-col {
     grid-template-columns: minmax(0, 1fr);
@@ -776,7 +776,7 @@ const alarmTone = (alarm: Alarm) => toneOf(alarm.level)
   }
 }
 
-@media (max-width: 900px) {
+@container business (max-width: 900px) {
   .tele-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -791,7 +791,7 @@ const alarmTone = (alarm: Alarm) => toneOf(alarm.level)
   }
 }
 
-@media (max-width: 680px) {
+@container business (max-width: 680px) {
   .tele-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;

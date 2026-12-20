@@ -854,13 +854,13 @@ const exportCsv = () => {
 
 /* ---------- 响应式 ---------- */
 
-@media (max-width: 1280px) {
+@container business (max-width: 1280px) {
   .ov-grid {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
 }
 
-@media (max-width: 1180px) {
+@container business (max-width: 1180px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -875,7 +875,7 @@ const exportCsv = () => {
   }
 }
 
-@media (max-width: 760px) {
+@container business (max-width: 760px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;

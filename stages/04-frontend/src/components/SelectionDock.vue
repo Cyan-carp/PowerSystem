@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { inject, ref } from 'vue'
+import { PAGE_ACTIVE } from '../lib/page-cache'
 import Icon from './Icon.vue'
+
+const pageActive = inject(PAGE_ACTIVE, ref(true))
 
 defineProps<{
   count: number
@@ -14,9 +18,9 @@ defineEmits<{
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport defer to="#business-overlays">
     <Transition name="selection-dock">
-      <aside v-if="count > 0" class="selection-dock" role="status" aria-live="polite">
+      <aside v-if="pageActive && count > 0" class="selection-dock" role="status" aria-live="polite">
         <div class="selection-copy">
           <strong>已选 <span class="num">{{ count }}</span> 条{{ noun }}</strong>
           <span>归档后不再出现在列表</span>
@@ -35,7 +39,7 @@ defineEmits<{
 <style scoped>
 .selection-dock {
   position: fixed;
-  z-index: 90;
+  z-index: 18;
   top: calc(var(--top-h) + 14px);
   left: 50%;
   transform: translateX(-50%);
@@ -50,6 +54,10 @@ defineEmits<{
   background: var(--card);
   box-shadow: 0 12px 30px rgba(12, 35, 77, .18);
   color: var(--ink);
+}
+.with-assistant .selection-dock {
+  left: calc((100% + var(--rail-w) - var(--assistant-width)) / 2);
+  width: min(620px, calc(100% - var(--rail-w) - var(--assistant-width) - 32px));
 }
 .selection-copy { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
 .selection-copy strong { color: var(--brand-deep); font-size: 14px; }

@@ -1,0 +1,15 @@
+[Unit]
+Description=PowerSystem scheduled PostgreSQL freeze worker
+After=docker.service
+RequiresMountsFor=/srv/powersystem-data
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/powersystem
+ExecStart=/usr/bin/python3 /opt/powersystem/stages/04-frontend/deploy/pg-freeze-worker.py
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=10800s

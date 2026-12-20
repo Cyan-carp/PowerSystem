@@ -26,12 +26,23 @@ import { clock, sessionUpdated } from '../lib/format'
 import { renderAnswer } from '../lib/task-labels'
 import { askConfirm, toast } from '../lib/toast'
 import { pinPage, unpinPage, useCachedPage } from '../lib/page-cache'
+import { assistantPage, readAssistantPage, type PageExcerpt } from '../lib/assistant-page'
+import type { PanelMode } from '../lib/assistant-layout'
 
 defineOptions({ name: 'AssistantView' })
+const props = defineProps<{
+  side?: boolean
+  layoutMode?: PanelMode
+  pageRoot?: HTMLElement
+  prefill?: { question: string } | null
+}>()
+const emit = defineEmits<{ close: []; toggleMode: [] }>()
+const switchLabel = computed(() => props.layoutMode === 'split' ? '悬浮' : '并排')
 
 interface Turn {
   localID: string
   question: string
+  pageTitle?: string
   at: string
   /** 会话里存的回答元数据（正文、来源、模型）；运行快照不含来源 */
   response?: AgentTurnResponse
@@ -56,6 +67,7 @@ const listError = ref('')
 const draft = ref('')
 const busy = ref(false)
 const scroller = ref<HTMLElement | null>(null)
+const chatCard = ref<HTMLElement | null>(null)
 const inputter = ref<HTMLTextAreaElement | null>(null)
 const attachmentPicker = ref<HTMLInputElement | null>(null)
 const attachments = useAssistantAttachments()
@@ -63,17 +75,34 @@ const { files: attachmentFiles, selected: chosenAttachments, parsing: parsingAtt
   error: attachmentError, searching: searchingAttachments, active: attachmentMode } = attachments
 const recordsOpen = ref(false)
 
-/**
- * 顶栏「页面指南 → 问助手」会把本页的典型问题带过来。
- * 只预填输入框，不自动发送：自动发送会直接消耗一次模型额度，
- * 而且用户多半还想再补一句现场上下文。
- */
 const route = useRoute()
+const page = computed(() => props.side ? assistantPage(String(route.name)) : null)
+const includePage = ref(true)
+const previewOpen = ref(false)
+const preview = ref<PageExcerpt>()
+const referencing = computed(() => page.value && includePage.value && !attachmentMode.value)
+const excerpt = () => referencing.value && page.value
+  ? readAssistantPage(page.value.page, props.pageRoot) : undefined
+const hidePreview = () => {
+  previewOpen.value = false
+  preview.value = undefined
+}
+const togglePreview = () => {
+  if (previewOpen.value) return hidePreview()
+  preview.value = excerpt()
+  previewOpen.value = true
+}
+watch([() => route.fullPath, referencing], hidePreview)
+
+// 保留完整助手旧链接的预填行为，业务页的 query 不作为问题。
 watch(
-  () => route.query.question,
-  (value) => {
+  () => route.name === 'assistant' ? route.query.question : props.prefill,
+  (input) => {
+    const value = input && typeof input === 'object' && 'question' in input ? input.question : input
     if (typeof value !== 'string' || !value.trim()) return
-    draft.value = value.trim()
+    if (!draft.value.trim().endsWith(value.trim())) {
+      draft.value = [draft.value.trim(), value.trim()].filter(Boolean).join('\n')
+    }
     void nextTick(() => inputter.value?.focus())
   },
   { immediate: true },
@@ -164,6 +193,8 @@ const stopAll = () => {
 }
 
 const newChat = () => {
+  hidePreview()
+  loadingSession.value = false
   stopAll()
   attachments.reset()
   generation += 1
@@ -189,7 +220,7 @@ const mapTurn = (turn: AgentTurn, index: number): Turn => ({
   runId: turn.run_id || undefined,
 })
 
-const openSession = async (session: AgentSession) => {
+const openSession = async (session: AgentSession, restoring = false) => {
   if (loadingSession.value) return
   stopAll()
   attachments.cancel()
@@ -200,9 +231,10 @@ const openSession = async (session: AgentSession) => {
     const payload = await api.session(session.id)
     if (mine !== generation) return
     sessionID.value = session.id
-    sessionTitle.value = session.title || '未命名会话'
+    sessionTitle.value = (restoring && sessions.value.find(item => item.id === session.id)?.title)
+      || session.title || '未命名会话'
     turns.value = payload.turns.map(mapTurn)
-    draft.value = ''
+    if (!restoring) draft.value = ''
     attachments.reset()
     attachments.restore(payload.attachments ?? [], payload.turns)
     try {
@@ -350,7 +382,7 @@ async function submit(turn: Turn): Promise<void> {
     } catch (error) {
       // 只有 5xx/网络错才用同一把 key 立即重试；4xx 是参数或权限问题，重试没意义
       const status = error instanceof RunHttpError ? error.status : 0
-      if (status >= 400 && status < 500) throw error
+      if (!withinGeneration(mine) || (status >= 400 && status < 500)) throw error
       receipt = await createRun(turn.admission.input, turn.admission.key)
     }
     if (!withinGeneration(mine)) return
@@ -405,14 +437,30 @@ const send = async () => {
     await scrollDown()
     return
   }
+  // 在主动发送时重新取样。重试复用同一份输入，避免同一幂等键对应不同快照。
+  const context = excerpt()
+  if (referencing.value && !context) {
+    toast('info', '当前页暂无可引用内容，请等页面加载完成，或移除引用后发送')
+    return
+  }
+  if (previewOpen.value && (context?.content !== preview.value?.content || context?.truncated !== preview.value?.truncated)) {
+    preview.value = context
+    toast('info', '页面内容有更新，请核对新摘录后再次发送')
+    return
+  }
+  hidePreview()
   draft.value = ''
+  const input: RunInput = { message }
+  if (sessionID.value) input.session_id = sessionID.value
+  if (context) input.page_context = context
   const turn: Turn = {
     localID: `local-${crypto.randomUUID()}`,
     question: message,
+    pageTitle: context?.title,
     at: new Date().toISOString(),
     admission: {
       key: crypto.randomUUID(),
-      input: sessionID.value ? { message, session_id: sessionID.value } : { message },
+      input,
     },
   }
   turns.value.push(turn)
@@ -512,15 +560,26 @@ const openSource = async (item: RAGSource) => {
  * 只缓存、不自动刷新（TTL 0）：会话与草稿留在页面里就是价值，
  * 唯一会变的是流式回答——切走不打断，回来直接用同一份 DOM。
  */
-useCachedPage('AssistantView')
+const minimizeButton = ref<HTMLButtonElement>()
+const focusComposer = () => void nextTick(() => {
+  if (!active.value) return
+  autosize()
+  if (props.side && window.matchMedia('(max-width: 600px)').matches) {
+    minimizeButton.value?.focus({ preventScroll: true })
+  } else {
+    inputter.value?.focus({ preventScroll: true })
+  }
+})
+const { active } = useCachedPage('AssistantView', { onShow: focusComposer, onHide: hidePreview })
+watch(() => props.side, focusComposer)
 
 /**
  * 流式输出期间钉住本页：助手权重 2，窄屏预算只有 3，
  * 不钉住的话切去任务页就会把正在生成的回答连实例一起淘汰掉。
- * 结束（成功/失败/取消都算）再解开；卸载时兜底解一次，避免留下死锁。
+ * 最小化时有未发送的草稿也要保留，避免切页淘汰。卸载时兜底解一次。
  */
 watch(
-  streaming,
+  () => streaming.value || busy.value || (props.side && (active.value || !!draft.value)),
   (on) => {
     if (on) pinPage('AssistantView')
     else unpinPage('AssistantView')
@@ -537,17 +596,31 @@ const restore = async () => {
   }
   if (!saved) return
   const found = sessions.value.find((item) => item.id === saved)
-  if (found) await openSession(found)
-  else await openSession({ id: saved, title: '历史会话', created_at: '', updated_at: '' })
+  await openSession(found ?? { id: saved, title: '历史会话', created_at: '', updated_at: '' }, true)
 }
 
-onMounted(async () => {
-  await nextTick(() => inputter.value?.focus())
-  await refreshSessions()
-  await restore()
+// 拖动分隔条会改变草稿换行。观察外层宽度，避免调整输入框高度时触发自身的尺寸回调。
+let composerObserver: ResizeObserver | undefined
+onMounted(() => {
+  let lastWidth = 0
+  composerObserver = new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width === lastWidth) return
+    lastWidth = entry.contentRect.width
+    if (lastWidth && active.value) autosize()
+  })
+  if (chatCard.value) composerObserver.observe(chatCard.value)
+  focusComposer()
+  void refreshSessions().then(() => {
+    const title = sessions.value.find(item => item.id === sessionID.value)?.title
+    if (title) sessionTitle.value = title
+  })
+  void restore()
 })
 
 onBeforeUnmount(() => {
+  composerObserver?.disconnect()
+  generation += 1
+  listGeneration += 1
   unpinPage('AssistantView')
   stopAll()
   attachments.reset()
@@ -556,21 +629,45 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="assistant-grid">
-    <section class="chat-card" aria-labelledby="conversation-title">
+  <div class="assistant-grid" :class="{ 'is-docked': side }">
+    <section ref="chatCard" class="chat-card" aria-labelledby="conversation-title">
       <header class="chat-head">
         <div class="chat-title-box">
-          <h1 id="conversation-title" class="chat-title" :title="sessionTitle">{{ sessionTitle }}</h1>
+          <h1 id="conversation-title" class="chat-title" :title="sessionTitle">{{ side ? '智能助手' : sessionTitle }}</h1>
           <span v-if="streaming" class="chat-sub" role="status">正在处理</span>
         </div>
-        <div class="chat-actions">
+        <div v-if="side" class="chat-actions">
+          <button class="icon-btn" title="新会话" aria-label="新会话" @click="newChat"><Icon name="plus" :size="19" /></button>
+          <button v-if="layoutMode" class="icon-btn mode-switch" :title="'切换为' + switchLabel + '模式'"
+            :aria-label="'切换为' + switchLabel + '模式'" @click="emit('toggleMode')">
+            <Icon :name="layoutMode === 'split' ? 'floatPanel' : 'splitPanel'" :size="16" />
+            {{ switchLabel }}
+          </button>
+          <RouterLink class="icon-btn" to="/assistant" title="打开完整助手与历史会话" aria-label="打开完整助手与历史会话">
+            <Icon name="expand" :size="17" />
+          </RouterLink>
+          <button ref="minimizeButton" class="icon-btn" title="最小化侧边助手 (Esc)" aria-label="最小化侧边助手"
+            @click="emit('close')"><Icon name="minimize" :size="19" /></button>
+        </div>
+        <div v-else class="chat-actions">
           <button class="btn btn-sm" @click="recordsOpen = true"><Icon name="layers" :size="15" />任务记录</button>
           <button class="btn btn-sm" @click="newChat"><Icon name="plus" :size="15" />新会话</button>
         </div>
       </header>
 
-      <div ref="scroller" class="thread">
-        <div v-if="!turns.length && !busy" class="welcome">
+      <div ref="scroller" class="thread" :class="{ greeting: side && !turns.length }">
+        <p v-if="side && loadingSession" role="status">正在读取会话…</p>
+        <div v-else-if="side && !turns.length && !busy" class="dock-welcome">
+          <Icon name="sparkles" :size="40" :stroke="1.65" />
+          <h2>你好，我是<span>运维助手</span></h2>
+          <p>{{ page ? '关于「' + page.title + '」，你可以这样问' : '随时提问，了解场站与设备的运行情况。' }}</p>
+          <div class="dock-suggestions">
+            <button v-for="item in page?.suggestions ?? suggestions" :key="item" @click="useSuggestion(item)">
+              {{ item }}<Icon name="arrowUpRight" :size="16" />
+            </button>
+          </div>
+        </div>
+        <div v-else-if="!turns.length && !busy" class="welcome">
           <span class="welcome-icon"><Icon name="sparkles" :size="22" /></span>
           <h2>想了解哪方面的运行情况？</h2>
           <div class="welcome-sugs">
@@ -584,7 +681,7 @@ onBeforeUnmount(() => {
           <div class="msg is-user">
             <div class="msg-body">
               <div class="bubble">{{ turn.question }}</div>
-              <div class="meta"><span class="num">{{ clock(turn.at) }}</span></div>
+              <div class="meta"><span v-if="turn.pageTitle">已引用{{ turn.pageTitle }} · </span><span class="num">{{ clock(turn.at) }}</span></div>
             </div>
           </div>
 
@@ -635,7 +732,27 @@ onBeforeUnmount(() => {
         </article>
       </div>
 
+      <section v-if="previewOpen && referencing" class="page-preview" aria-label="页面摘录">
+        <header>
+          <b>{{ page?.title }} · {{ preview?.truncated ? '部分摘录' : '页面摘录' }}</b>
+          <button class="icon-btn" aria-label="收起页面摘录" @click="hidePreview"><Icon name="close" :size="15" /></button>
+        </header>
+        <p>{{ preview?.content || '暂无可引用内容，请稍后再试。' }}</p>
+      </section>
       <div class="composer">
+        <div v-if="side && !attachmentMode" class="context-bar">
+          <span v-if="page && includePage" class="page-chip">
+            <button title="查看将发送的页面摘录" :aria-expanded="previewOpen" @click="togglePreview">
+              <Icon name="layers" :size="14" />{{ page.title }}
+            </button>
+            <button title="移除页面引用" aria-label="移除页面引用" @click="includePage = false">
+              <Icon name="close" :size="14" />
+            </button>
+          </span>
+          <button v-else-if="page" class="add-page" @click="includePage = true"><Icon name="plus" :size="14" />引用当前页</button>
+          <button v-if="referencing" class="preview-toggle" @click="togglePreview">{{ previewOpen ? '收起摘录' : '查看摘录' }}</button>
+          <span v-if="!page">此页不读取页面内容</span>
+        </div>
         <input ref="attachmentPicker" type="file" accept=".pdf,.docx,.xlsx,.csv,.txt,.log" multiple hidden @change="attachments.choose" />
         <button type="button" class="icon-btn" title="添加附件" aria-label="添加附件"
           :disabled="busy || loadingSession || !!parsingAttachment || searchingAttachments" @click="attachmentPicker?.click()">
@@ -646,7 +763,7 @@ onBeforeUnmount(() => {
           v-model="draft"
           rows="1"
           aria-label="向助手提问"
-          :placeholder="attachmentMode ? '在所选附件里查找…' : '问问场站、设备或告警…'"
+          :placeholder="attachmentMode ? '在所选附件里查找…' : side ? '输入问题，Shift + Enter 换行' : '问问场站、设备或告警…'"
           @keydown.enter="onEnter"
         ></textarea>
         <button v-if="parsingAttachment || searchingAttachments" type="button" class="btn btn-sm" @click="attachments.cancel">取消</button>
@@ -654,6 +771,7 @@ onBeforeUnmount(() => {
           <Icon name="send" :size="16" />
         </button>
       </div>
+      <p v-if="side && referencing" class="dock-note">发送时附上页面摘录，仅供只读问答</p>
       <div v-if="attachmentFiles.length || attachmentError || parsingAttachment || searchingAttachments" class="attachment-strip">
         <button v-for="file in attachmentFiles" :key="file.id" type="button" class="btn btn-sm"
           :aria-pressed="chosenAttachments.includes(file.id)" :disabled="!!parsingAttachment || searchingAttachments"
@@ -665,7 +783,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <aside class="side">
+    <aside v-if="!side" class="side">
       <section class="session-card">
         <div class="side-head">
           <h2>历史会话</h2>
@@ -1125,5 +1243,125 @@ onBeforeUnmount(() => {
   }
   .side { border-left: 0; border-top: 1px solid var(--line); }
   .session-card { max-height: 300px; min-height: 160px; }
+}
+
+.assistant-grid.is-docked {
+  --chat-gutter: clamp(16px, 1.4vw, 24px);
+  height: 100%;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
+}
+.is-docked .chat-card { height: 100%; min-height: 0; }
+.is-docked .chat-head { flex-wrap: nowrap; padding: 12px 12px 12px var(--chat-gutter); }
+.is-docked .chat-title { font-size: 16px; }
+.is-docked .chat-actions { flex: none; align-items: center; gap: 2px; }
+.is-docked .chat-actions .icon-btn { width: 34px; height: 34px; }
+.is-docked .chat-actions .mode-switch {
+  display: inline-flex;
+  width: auto;
+  padding-inline: 8px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.is-docked .mode-switch:hover { background: var(--brand-soft); color: var(--brand-deep); }
+.is-docked .thread { gap: 22px; overscroll-behavior: contain; }
+.is-docked .thread.greeting {
+  background: radial-gradient(ellipse 95% 54% at 100% 0, var(--brand-soft), transparent),
+              linear-gradient(var(--card-soft), var(--card) 85%);
+}
+.dock-welcome { padding: clamp(4px, 4.5vh, 58px) 4px 0; color: var(--brand); }
+.dock-welcome h2 {
+  font-size: clamp(23px, 1.6vw, 28px);
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink);
+  margin: 15px 0 8px;
+}
+.dock-welcome h2 span { color: var(--brand-deep); }
+.dock-welcome p { color: var(--ink-3); font-size: 14px; }
+.dock-suggestions { display: grid; gap: 10px; margin-top: 26px; }
+.dock-suggestions button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--r-xl);
+  background: var(--card);
+  text-align: left;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.dock-suggestions svg { color: var(--brand); flex: none; }
+.dock-suggestions button:hover { color: var(--brand-deep); border-color: var(--brand-line); }
+.is-docked .composer {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  background: var(--card);
+  border-color: var(--brand-line);
+  padding: 12px;
+  box-shadow: var(--shadow-1);
+}
+.is-docked .composer:focus-within { border-color: var(--brand); }
+.is-docked .composer textarea {
+  grid-area: 2 / 1 / 3 / -1;
+  min-height: min(3em, 10dvh);
+  max-height: min(148px, 24dvh);
+  font-size: 14px;
+  padding: 2px;
+}
+.is-docked .composer > .icon-btn { grid-area: 3 / 1; }
+.is-docked .composer > :is(.send-btn, .btn) { grid-area: 3 / 3; }
+.is-docked .send-btn { width: 34px; height: 34px; border-radius: var(--r-lg); }
+.is-docked .send-btn:not(:disabled) { background: var(--brand); color: var(--on-solid); }
+.context-bar {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.page-chip, .page-chip button, .add-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--brand-deep);
+}
+.page-chip, .add-page { background: var(--brand-soft); border-radius: var(--r-md); padding: 0 6px; }
+.page-chip button, .add-page { min-height: 27px; padding-inline: 3px; }
+.preview-toggle:hover, .page-chip button:hover { text-decoration: underline; }
+.page-preview {
+  margin: 4px var(--chat-gutter) 10px;
+  padding: 8px 12px 12px;
+  font-size: 12px;
+  line-height: 1.65;
+  border-radius: var(--r-lg);
+  background: var(--card-soft);
+  color: var(--ink-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 33dvh;
+}
+.page-preview header { display: flex; align-items: center; justify-content: space-between; color: var(--ink); }
+.page-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-note { text-align: center; margin: -6px 8px 12px; font-size: 12px; color: var(--ink-4); }
+@media (max-width: 600px) {
+  .is-docked .composer textarea { font-size: 16px; }
+  .is-docked .chat-actions .icon-btn { width: 38px; height: 38px; }
+}
+@media (max-height: 540px) {
+  .is-docked .chat-head { padding-block: 4px; }
+  .is-docked .composer { padding-block: 5px; margin-bottom: 8px; gap: 3px; }
+  .is-docked .thread { padding-block: 8px; }
+  .dock-note { margin-bottom: 3px; }
 }
 </style>

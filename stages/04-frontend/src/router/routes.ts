@@ -1,5 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+export const loadAssistant = () => import('../views/AssistantView.vue')
+export const assistantCache = { name: 'AssistantView', staleAfterMs: 0, weight: 2 }
+
 /**
  * 路由表。从 main.ts 抽出来的唯一理由：`main.ts` 一 import 就会 mount，
  * 单测没法读路由表；这里可以被 `routes.test.ts` 直接引用，用来断言
@@ -77,8 +80,8 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/assistant',
     name: 'assistant',
-    component: () => import('../views/AssistantView.vue'),
-    meta: { label: '智能助手', cache: { name: 'AssistantView', staleAfterMs: 0, weight: 2 } },
+    component: loadAssistant,
+    meta: { label: '智能助手', cache: assistantCache },
   },
   { path: '/about', name: 'about', component: () => import('../views/AboutView.vue'), meta: { label: '关于' } },
   {

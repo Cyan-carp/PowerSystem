@@ -12,7 +12,7 @@ Usage:
     ... --explore-minutes 12 --record-minutes 8 --note "…"
 
 Prints a Markdown row ready to paste into
-`notes/01-…/专项优化-发布链效率/50-度量与基线.md`. Missing numbers print as `unknown`;
+`notes/01-…/跨版本专项修复与优化/专项优化-发布链效率/50-度量与基线.md`. Missing numbers print as `unknown`;
 this tool never estimates.
 """
 import argparse

@@ -73,6 +73,7 @@ var MigrationPaths = []string{
 	"deploy/postgres/022_user_session_version.sql",
 	"deploy/postgres/023_user_disabled_at.sql",
 	"deploy/postgres/024_business_supplement.sql",
+	"deploy/postgres/027_pg_maintenance.sql",
 }
 
 // atomicMigrations 是必须在单个事务里整体生效的迁移。
@@ -89,6 +90,7 @@ var atomicMigrations = map[string]bool{
 	"017_availability_rollups.sql":                true,
 	"019_prediction_outcome_label_rule.sql":       true,
 	"020_prediction_quality_daily_label_rule.sql": true,
+	"027_pg_maintenance.sql":                      true,
 }
 
 func Migrate(db *gorm.DB, path string) error {

@@ -82,7 +82,7 @@ class RepositoryLayoutTest(unittest.TestCase):
         notes.mkdir(parents=True,exist_ok=True)
         for name in ('项目工程规范.md','项目边界与协作红线.md','项目验收与收尾清单.md','运行产物说明.md'):
             (notes/name).write_text('approved document',encoding='utf-8')
-        version=root/('notes/01-项目调研规划与开发建设记录/02-第二版-智能体升级' if modern else '第二版-智能体升级')
+        version=root/('notes/01-项目调研规划与开发建设记录/V2.0.0-智能体升级' if modern else '第二版-智能体升级')
         version.mkdir(parents=True)
         (version/'index.md').write_text('approved version notes',encoding='utf-8')
         private=version/'private';private.mkdir();(private/'secret.md').write_text('fixture',encoding='utf-8')
@@ -93,7 +93,7 @@ class RepositoryLayoutTest(unittest.TestCase):
             root=Path(temporary);self.make_server(root,True)
             rows=collect(root)
             self.assertIn('notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md',rows)
-            self.assertIn('notes/01-项目调研规划与开发建设记录/02-第二版-智能体升级/index.md',rows)
+            self.assertIn('notes/01-项目调研规划与开发建设记录/V2.0.0-智能体升级/index.md',rows)
             self.assertFalse(any('/private/' in row for row in rows))
 
     def test_boundary_baseline_rejects_missing_documents(self):
@@ -135,7 +135,7 @@ class RepositoryLayoutTest(unittest.TestCase):
 
     def test_source_sync_accepts_new_notes_but_not_runtime_or_private_files(self):
         administrative=script('stages/07-agent/deploy/sync-v2m4-source.py')['administrative']
-        for name in ('notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/04-系统部署发布备份与变更记录/部署与运维日志/14-本地服务器部署笔记.md','notes/01-项目调研规划与开发建设记录/02-第二版-智能体升级/index.md'):
+        for name in ('notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/04-系统部署发布备份与变更记录/部署与运维日志/14-本地服务器部署笔记.md','notes/01-项目调研规划与开发建设记录/V2.0.0-智能体升级/index.md'):
             self.assertTrue(administrative(PurePosixPath(name)),name)
         for name in ('notes/02-工程规范边界与验收治理/private/secret.md','artifacts/历史归档/release.md','notes/03-平台使用运维与二次开发手册/../.env','deploy/edge-server/独立云服务器部署/config/new.sh'):
             self.assertFalse(administrative(PurePosixPath(name)),name)
@@ -143,7 +143,7 @@ class RepositoryLayoutTest(unittest.TestCase):
     def test_packager_allowed_paths_retain_narrow_private_boundaries(self):
         general=script('stages/07-agent/scripts/v2m4-package.py')['allowed_source']
         manual=script('stages/07-agent/scripts/reference-manual-package.py')['allowed_source']
-        for name in ('notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/01-项目调研规划与开发建设记录/01-第一版-平台主体/index.md','notes/01-项目调研规划与开发建设记录/02-第二版-智能体升级/index.md'):
+        for name in ('notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/01-项目调研规划与开发建设记录/V1.0.0-平台主体/index.md','notes/01-项目调研规划与开发建设记录/V2.0.0-智能体升级/index.md'):
             self.assertTrue(general(Path(name)),name)
         for name in ('notes/05-设备知识设计素材与历史归档资产/设备知识/source.md','notes/05-设备知识设计素材与历史归档资产/设备知识/手册来源清单.json'):
             self.assertTrue(manual(Path(name)),name)
@@ -154,7 +154,7 @@ class RepositoryLayoutTest(unittest.TestCase):
 
     def test_new_note_package_is_archiveable_without_using_the_repo_index(self):
         main=script('stages/07-agent/scripts/v2m4-package.py')['main']
-        names=['notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/01-项目调研规划与开发建设记录/02-第二版-智能体升级/index.md']
+        names=['notes/02-工程规范边界与验收治理/项目工程规范/00-索引·项目工程规范.md','notes/03-平台使用运维与二次开发手册/平台使用手册.md','notes/01-项目调研规划与开发建设记录/V2.0.0-智能体升级/index.md']
         raw=b'approved fixture';commit='a'*40;base='b'*40
         def git(command,**kwargs):
             self.assertEqual(command[0],'git')

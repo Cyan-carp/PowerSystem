@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import AlarmInsight from './components/AlarmInsight.vue'
@@ -22,7 +22,9 @@ import {
 import { resetModelBoard, startModelPolling, topbarBalance, topbarTone } from './lib/model-usage'
 import { theme, toggleTheme } from './lib/theme'
 import { guides, guideVersion } from './lib/page-guide'
-import { activeNames, bindPageScroller, resetPageCache } from './lib/page-cache'
+import { activeNames, bindPageScroller, enforceLimit, noteActivate, resetPageCache } from './lib/page-cache'
+import { assistantCache, loadAssistant } from './router/routes'
+import { minPanelWidth, useAssistantLayout } from './lib/assistant-layout'
 import { icpNotice } from './lib/site'
 import { toast } from './lib/toast'
 
@@ -55,11 +57,53 @@ const pageLabel = computed(() => (route.meta.label as string) || '总览')
  */
 const guide = computed(() => guides[String(route.name ?? '')])
 
-/** 「问助手」带问题跳转：只预填输入框，不自动发送（发送要花一次模型额度） */
-const askGuide = () => {
-  const question = guide.value?.question
+// 两种布局只挂一份助手，展开整页时草稿、会话与运行订阅一起保留。
+const fullAssistant = computed(() => route.name === 'assistant')
+const sideOpen = ref(false)
+const assistantVisible = computed(() => fullAssistant.value || sideOpen.value)
+const minimized = ref(false)
+const {
+  layout, width: panelWidth, dragging, toggleMode,
+  startDrag, resize, finishDrag, cancelDrag, resizeByKey, resetWidth,
+} = useAssistantLayout(computed(() => currentUser.value?.id), sideOpen)
+const coversPage = computed(() => sideOpen.value && layout.value.fullscreen)
+const splitPage = computed(() => sideOpen.value && layout.value.split)
+const assistantTrigger = ref<HTMLButtonElement>()
+const businessPage = ref<HTMLElement>()
+const prefill = ref<{ question: string } | null>(null)
+const assistant = shallowRef<Awaited<ReturnType<typeof loadAssistant>>['default']>()
+const loadFailed = ref(false)
+const prepareAssistant = async () => {
+  loadFailed.value = false
+  try {
+    assistant.value = (await loadAssistant()).default
+  } catch {
+    loadFailed.value = true
+  }
+}
+watch(assistantVisible, (visible) => {
+  if (visible && !assistant.value) void prepareAssistant()
+}, { immediate: true })
+
+// 等异步组件就绪再登记，挂载后再淘汰。窄屏任务页与助手同时打开时，两页都要保留。
+watch(() => sideOpen.value && !!assistant.value, (ready) => {
+  if (!ready) return
+  noteActivate(assistantCache.name, assistantCache.weight)
+  void nextTick(() => enforceLimit(route.meta.cache?.name ?? ''))
+})
+
+const openAssistant = (question?: string) => {
   open.value = null
-  if (question) void router.push({ path: '/assistant', query: { question } })
+  moreOpen.value = false
+  prefill.value = question ? { question } : null
+  minimized.value = false
+  sideOpen.value = true
+}
+const closeAssistant = () => {
+  minimized.value = !!assistant.value
+  sideOpen.value = false
+  prefill.value = null
+  void nextTick(() => assistantTrigger.value?.focus({ preventScroll: true }))
 }
 
 /**
@@ -99,9 +143,14 @@ const submitSearch = () => {
 
 /* Ctrl/⌘ + K 聚焦顶栏搜索（按钮上的 kbd 提示去掉了，快捷键保留） */
 const onHotkey = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && !event.isComposing && sideOpen.value && !open.value &&
+      !document.querySelector('.scrim, [aria-modal="true"]')) {
+    closeAssistant()
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    searchInput.value?.focus()
+    if (!coversPage.value) searchInput.value?.focus()
   }
 }
 
@@ -128,6 +177,11 @@ const onDocClick = (event: MouseEvent) => {
 }
 
 watch(() => route.path, () => {
+  if (fullAssistant.value) {
+    sideOpen.value = false
+    minimized.value = false
+  }
+  prefill.value = null
   open.value = null
   moreOpen.value = false
   keyword.value = ''
@@ -212,6 +266,9 @@ const boot = () => {
 
 const halt = () => {
   booted = false
+  sideOpen.value = false
+  minimized.value = false
+  prefill.value = null
   /* 缓存白名单是模块级单例，登出必须清掉：否则下一任账号会继承上一轮的「首次打开时间」 */
   resetPageCache()
   if (timer) {
@@ -261,7 +318,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="showShell" class="app">
-    <aside class="rail">
+    <aside class="rail" :inert="coversPage">
       <RouterLink to="/" class="rail-brand" title="云边协同运维平台">
         <Icon name="home" :size="23" :stroke="2" />
       </RouterLink>
@@ -289,7 +346,7 @@ onBeforeUnmount(() => {
     </aside>
 
     <div class="shell">
-      <header class="topbar">
+      <header class="topbar" :inert="coversPage">
         <span class="tb-tab">{{ pageLabel }}</span>
 
         <label class="tb-search">
@@ -409,11 +466,11 @@ onBeforeUnmount(() => {
               </div>
               <p v-else class="guide-empty">这一页还没有指南。</p>
               <div v-if="guide?.question" class="guide-foot">
-                <button class="btn btn-sm" @click="askGuide">
+                <button class="btn btn-sm" @click="openAssistant(guide.question)">
                   <Icon name="sparkles" :size="14" />
                   问助手
                 </button>
-                <span class="guide-foot-note">带上本页问题去助手</span>
+                <span class="guide-foot-note">在侧边预填本页问题</span>
               </div>
             </div>
           </div>
@@ -476,19 +533,42 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <main ref="pageScroller" class="page">
-        <div class="page-inner">
+      <main ref="pageScroller" class="page" :class="{ 'with-assistant': splitPage, 'is-resizing': dragging }"
+        :style="sideOpen ? { '--assistant-width': panelWidth + 'px' } : undefined">
+        <!-- 批量操作条跟随业务区让位，避开正文的 zoom 和助手的全屏层。 -->
+        <div id="business-overlays" v-show="!coversPage && !fullAssistant"></div>
+        <div v-show="!fullAssistant" ref="businessPage" class="page-inner" :inert="coversPage">
           <!-- 页面级缓存：白名单由 lib/page-cache 维护，不设 max（淘汰只走注册表，
                两套 LRU 并存会让注册表留下已被 Vue 销毁的条目） -->
           <RouterView v-slot="{ Component }">
             <KeepAlive :include="activeNames">
-              <component :is="Component" />
+              <component :is="Component" v-if="!fullAssistant" :key="route.name" />
             </KeepAlive>
           </RouterView>
         </div>
+        <div v-show="assistantVisible" id="assistant-panel" :class="fullAssistant ? 'page-inner' : 'assistant-panel'"
+          role="region" aria-label="智能助手">
+          <div v-if="sideOpen && !layout.fullscreen" class="assistant-resizer" role="separator" tabindex="0"
+            aria-label="调整智能助手宽度" aria-controls="assistant-panel" aria-orientation="vertical"
+            :aria-valuenow="panelWidth" :aria-valuemin="minPanelWidth" :aria-valuemax="layout.max"
+            :aria-valuetext="panelWidth + ' 像素'" title="拖动或用左右方向键调整宽度，双击恢复默认"
+            @pointerdown.prevent="startDrag" @pointermove="resize" @pointerup="finishDrag"
+            @pointercancel="cancelDrag" @lostpointercapture="cancelDrag"
+            @keydown="resizeByKey" @dblclick="resetWidth" />
+          <KeepAlive :include="activeNames">
+            <component :is="assistant" v-if="assistantVisible && assistant" :side="!fullAssistant"
+              :layout-mode="layout.desktop ? (splitPage ? 'split' : 'float') : undefined"
+              :page-root="businessPage" :prefill="prefill" @toggle-mode="toggleMode" @close="closeAssistant" />
+          </KeepAlive>
+          <div v-if="!assistant" class="assistant-loading" role="status">
+            {{ loadFailed ? '智能助手暂时无法加载' : '正在加载智能助手…' }}
+            <button v-if="loadFailed" class="btn btn-sm" @click="prepareAssistant">重试</button>
+            <button v-if="!fullAssistant" class="btn btn-sm" @click="closeAssistant">关闭</button>
+          </div>
+        </div>
 
         <!-- 备案信息随内容流：滚到底看得到，往上滚自然滑出视口（助手页与关于页不重复挂） -->
-        <footer v-if="icpNotice && route.path !== '/assistant' && route.path !== '/about'" class="site-foot">
+        <footer v-if="icpNotice && route.path !== '/assistant' && route.path !== '/about'" class="site-foot" :inert="coversPage">
           <span v-html="icpNotice.html"></span>
           <span class="site-foot-sep">·</span>
           <RouterLink to="/about">关于</RouterLink>
@@ -496,12 +576,17 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
+    <button v-if="!assistantVisible" ref="assistantTrigger" class="ask-ai" aria-controls="assistant-panel"
+      :aria-label="minimized ? '问 AI，恢复侧边智能助手' : '问 AI，打开侧边智能助手'"
+      :title="minimized ? '恢复侧边智能助手' : '就当前页面提问'" @click="openAssistant()">
+      <Icon name="sparkles" :size="21" /><span>问 AI</span>
+    </button>
     <AlarmInsight v-if="insight" @close="insight = false" @read="refreshUnread" />
     <ModelPanel v-if="modelOpen" @close="modelOpen = false" />
 
     <!-- 手机端导航：左侧图标轨在 ≤900px 隐藏，改由底栏四格 + 「更多」面板承担。
          fixed 定位不受 .app 的 overflow 影响（祖先没有 transform），所以放在壳层内部。 -->
-    <nav class="mnav" aria-label="主导航">
+    <nav class="mnav" aria-label="主导航" :inert="coversPage">
       <RouterLink
         v-for="item in mobilePrimary"
         :key="item.path"
@@ -568,10 +653,88 @@ onBeforeUnmount(() => {
   <RouterView v-else />
 
   <ToastHost />
-  <AlarmNoticeHost v-if="showShell" />
+  <AlarmNoticeHost v-if="showShell" :style="splitPage ? { right: panelWidth + 24 + 'px' } : undefined" />
 </template>
 
 <style scoped>
+.ask-ai {
+  position: fixed;
+  z-index: 19;
+  right: 0;
+  bottom: 26%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 11px 9px;
+  color: var(--on-solid);
+  background: var(--brand);
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--shadow-2), 0 4px 16px var(--brand-glow);
+}
+.ask-ai:hover { padding-right: 14px; }
+.page.with-assistant {
+  margin-right: var(--assistant-width);
+  padding-inline: clamp(14px, 1.8vw, 36px);
+}
+.with-assistant > .page-inner { container: business / inline-size; }
+.page.is-resizing { cursor: col-resize; user-select: none; }
+.assistant-panel {
+  position: fixed;
+  inset: var(--top-h) 0 0 auto;
+  z-index: 20;
+  width: var(--assistant-width);
+  background: var(--card);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-3);
+  overscroll-behavior: contain;
+}
+.with-assistant .assistant-panel { box-shadow: none; }
+.assistant-resizer {
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  z-index: 1;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  align-items: center;
+}
+.assistant-resizer::after {
+  content: '';
+  width: 4px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--ink-placeholder);
+  margin-left: 2px;
+}
+.assistant-resizer:is(:hover, :focus-visible), .is-resizing .assistant-resizer {
+  box-shadow: inset 2px 0 var(--brand-line);
+}
+.assistant-resizer:is(:hover, :focus-visible)::after, .is-resizing .assistant-resizer::after {
+  background: var(--brand);
+}
+.assistant-loading { display: flex; align-items: center; gap: 12px; padding: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ask-ai { transition: padding-right .16s ease; }
+  .page:not(.with-assistant) .assistant-panel { animation: show-assistant .2s ease-out; }
+  @keyframes show-assistant { from { transform: translateX(100%); } }
+}
+@media (max-width: 900px) {
+  .ask-ai { bottom: calc(var(--mnav-h) + var(--safe-b) + 24px); }
+  .assistant-panel { bottom: calc(var(--mnav-h) + var(--safe-b)); }
+}
+@media (max-width: 600px) {
+  .assistant-panel {
+    inset: 0;
+    width: 100%;
+    z-index: 75;
+    padding-block: var(--safe-t) var(--safe-b);
+    border: 0;
+  }
+}
 .tb-clock {
   font-size: 11.5px;
   color: var(--ink-4);

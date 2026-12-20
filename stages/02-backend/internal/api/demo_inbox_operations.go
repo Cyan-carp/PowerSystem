@@ -125,7 +125,10 @@ func int64OrNil(value *int64) any {
 func (s *Server) demoConsoleDiskCapacity(c *gin.Context) {
 	now := time.Now().UTC()
 	sampling := observationSampling(c, "disk-breakdown", 5*time.Minute)
-	unknown := gin.H{"known": false, "mountpoint": "/srv/powersystem-data", "observed_at": nil, "breakdown_known": false, "sampling": sampling}
+	thresholds := s.pgMaintenanceThresholdsForRequest(c)
+	unknown := gin.H{"known": false, "mountpoint": "/srv/powersystem-data", "observed_at": nil,
+		"warning_percent": thresholds.DiskWarnPercent, "critical_percent": thresholds.DiskCriticalPercent,
+		"breakdown_known": false, "sampling": sampling}
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("PROMETHEUS_URL")), "/")
 	if base == "" {
 		base = "http://prometheus:9090"
@@ -145,7 +148,7 @@ func (s *Server) demoConsoleDiskCapacity(c *gin.Context) {
 	observed := time.Unix(int64(math.Min(sizeAt, availAt)), 0).UTC()
 	capacity := gin.H{"known": true, "mountpoint": "/srv/powersystem-data", "total_bytes": int64(size), "available_bytes": int64(avail),
 		"used_percent": math.Round((1-avail/size)*1000) / 10, "observed_at": observed.Format(time.RFC3339),
-		"warning_percent": 80, "critical_percent": 90, "breakdown_known": false, "sampling": sampling}
+		"warning_percent": thresholds.DiskWarnPercent, "critical_percent": thresholds.DiskCriticalPercent, "breakdown_known": false, "sampling": sampling}
 	if breakdown, err := readDiskBreakdown(now); err == nil {
 		capacity["breakdown_known"] = true
 		capacity["breakdown_observed_at"] = breakdown.ObservedAt

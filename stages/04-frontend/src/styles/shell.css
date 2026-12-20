@@ -6,6 +6,8 @@
 /* ================= 壳层 ================= */
 
 .app {
+  /* 业务断点平时跟随外壳，并排时由页内的同名容器接管。弹出层仍跟随视口。 */
+  container: business / inline-size;
   display: flex;
   height: 100vh;
   /* 手机地址栏伸缩时 100vh 会把底部顶出屏幕，dvh 跟随可视区 */
@@ -1232,6 +1234,12 @@ html[data-density='compact'] .page-inner {
     font-size: 16px;
   }
 
+  .drawer {
+    width: 100vw;
+  }
+}
+
+@container business (max-width: 760px) {
   /* 带搜索框的卡片头：工具条独占一行并撑满，避免标题被挤成竖排 */
   .card-tools {
     flex-wrap: wrap;
@@ -1252,9 +1260,6 @@ html[data-density='compact'] .page-inner {
     min-width: 0;
   }
 
-  .drawer {
-    width: 100vw;
-  }
 }
 
 /* ================= 手机端壳层 ================= */

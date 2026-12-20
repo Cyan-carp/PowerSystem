@@ -84,6 +84,10 @@ python stages/04-frontend/deploy/owner-direct/poll.py   activate artifacts/<批�
 
 消除条件（两者之一，都需单独一批）：给 `Dockerfile` 加 `ARG`/`ENV VITE_DEMO_PASSWORD` 让构建能注入；或者取消演示预填，直接采用 HEAD 版。
 
+## 中转脚本 REV 检查
+
+前端镜像更新后，`/version.json` 的 `revision` 会变化。桌面「断网自动中转」的 `switch.py` 从同目录导入 `watch.py`，只有 `watch.py` 的 `REV` 等于生产 `revision` 才建立备用隧道。`release.py up` 在 `frontend` 批次的 build 之前检查两处副本（仓库副本与本机实装 `watch.py`，存在时才查）；不一致直接报 `relay_rev_stale` 停止，不会开始 build 或切换。先只改 `REV` 行并核对两份 SHA-256，再重跑同一命令。本机桌面中转脚本目录被 Git 忽略，不随批次上传。
+
 ## 保留的校验
 
 参数化没有放宽任何原有检查：主机身份（hostname、`machine-id` 哈希、runtime 设备号）在 worker 启动时断言；`build` 核对 active 指针、无 pending、无在途构建；`activate` 持部署锁与备份锁，核对父版 manifest、基线镜像、构建回执、capacity 绑定新鲜度、timer 状态、冻结编排与展开结果一致、运行时配置不变量、未变更服务未动、指针未移动，然后才写 `owner-acceptance-without-gates.json` 并切换 active。回执如实登记 `gate_executed: false`、`tests_executed: false`、`new_backup_created: false`、`functional_acceptance: false`，不伪装技术通过。

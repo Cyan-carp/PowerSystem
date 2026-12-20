@@ -288,10 +288,10 @@ onMounted(() => { void load() })
 .user-row small { color: var(--ink-3); font-size: 11.5px; }
 .user-row .btn { flex-shrink: 0; }
 .user-row:last-child { border-bottom: 0; }
-@media (max-width: 900px) {
+@container business (max-width: 900px) {
   .account-layout.is-admin { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 480px) {
+@container business (max-width: 480px) {
   .account-facts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .account-facts > div { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }
   .account-facts > div + div { padding-left: 0; border-left: 0; }

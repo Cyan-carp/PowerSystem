@@ -851,7 +851,7 @@ const timeline = computed(() => {
   margin-top: 1px;
 }
 
-@media (max-width: 1100px) {
+@container business (max-width: 1100px) {
   .alarm-table {
     min-width: 960px;
   }
@@ -862,7 +862,7 @@ const timeline = computed(() => {
   white-space: nowrap;
 }
 
-@media (max-width: 900px) {
+@container business (max-width: 900px) {
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -877,9 +877,18 @@ const timeline = computed(() => {
   }
 }
 
-@media (max-width: 680px) {
+@container business (max-width: 680px) {
   .alarm-table {
     min-width: 760px;
   }
+}
+
+/* 并排时优先保留数值和操作列，空间不足再在表格内横滚。 */
+@container business (max-width: 960px) {
+  .with-assistant .alarm-table { min-width: 824px; }
+  .with-assistant .alarm-table :is(th, td) { padding-inline: 7px; }
+  .with-assistant .alarm-table :is(th, td):first-child { padding-left: 10px; padding-right: 0; }
+  .with-assistant .alarm-table :is(th, td):last-child { padding-inline: 0; }
+  .with-assistant .day { display: block; margin-left: 0; }
 }
 </style>

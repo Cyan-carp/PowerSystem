@@ -62,4 +62,4 @@ CLI 使用严格 `schema_version=1` 策略。未知字段、单位、资源身�
 
 这些隔离补测不改变尚未验证的边界：宿主全局 `/proc` 权限、真实 Docker/builder、生产挂载和备份恢复、生产 PG17、Windows 无 cookie 路径、断电恢复、恢复供数压力、生产容量验算及生产空间回收仍未验证。2026-12-06 工具包已部署到独立目录，但 report/plan 因全局身份及 Docker context 阻塞；七类资源未扫描、未执行清退，整项容量治理未收尾。首次现场操作仍须满足 [现场核验与首次启用清单](../../../../artifacts/容量治理/CAP-20261206-现场核验与首次启用清单.md) 并取得本次操作授权。
 
-正式状态见 [CAP 容量治理验收与交接](../../../../notes/01-项目调研规划与开发建设记录/专项修复-遥测链路可靠性/03-跨对话交接/04-CAP容量治理验收与交接.md)；首次现场核验及启用条件见上方现场清单。PG CLI 参数、迁移和数据库语义以 [后端 capacity-retention README](../../../02-backend/cmd/capacity-retention/README.md) 为准。
+正式状态见 [CAP 容量治理验收与交接](../../../../notes/01-项目调研规划与开发建设记录/跨版本专项修复与优化/专项修复-遥测链路可靠性/03-跨对话交接/04-CAP容量治理验收与交接.md)；首次现场核验及启用条件见上方现场清单。PG CLI 参数、迁移和数据库语义以 [后端 capacity-retention README](../../../02-backend/cmd/capacity-retention/README.md) 为准。

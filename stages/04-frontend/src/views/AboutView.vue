@@ -155,7 +155,7 @@ const href = computed(() => icp.value?.href || 'https://beian.miit.gov.cn/')
   color: var(--ink-3);
 }
 
-@media (max-width: 760px) {
+@container business (max-width: 760px) {
   .about-kv {
     grid-template-columns: 68px minmax(0, 1fr);
   }

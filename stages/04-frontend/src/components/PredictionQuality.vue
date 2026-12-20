@@ -735,7 +735,7 @@ time,.model-name span { display:block; margin-top:4px }
 .facts dd { margin:0; overflow-wrap:anywhere }
 .metric-table { width:100%; table-layout:fixed; overflow-wrap:anywhere }
 .metric-table td { white-space:normal }
-@media(max-width:850px) {
+@container business (max-width:850px) {
   .event { grid-template-columns:minmax(0,1fr) auto 34px; gap:10px }
   .event-id { grid-column:1; grid-row:1 }
   .event-status { grid-column:2; grid-row:1 }
@@ -745,7 +745,7 @@ time,.model-name span { display:block; margin-top:4px }
   .analysis-layout,.analysis-split { grid-template-columns:1fr }
   .train-panel .btn { margin-top:12px }
 }
-@media(max-width:630px) {
+@container business (max-width:630px) {
   .quality { gap:12px }
   .overview { grid-template-columns:1fr }
   .score { border:0; border-bottom:1px solid var(--line-soft) }

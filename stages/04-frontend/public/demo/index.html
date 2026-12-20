@@ -391,6 +391,66 @@
   }
   @media (prefers-reduced-motion: reduce) { .ops-bar-in, .ops-bar-out { transition: none; } }
 
+  /* ---------- 多事务锁监控与预约 ---------- */
+  .disk-alert { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink-2); font-size: 13px; }
+  .disk-alert[hidden] { display: none; }
+  .disk-alert.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+  .disk-alert.critical { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
+  .disk-alert.unknown { color: var(--ink-3); }
+  .pg-maintenance { padding: 16px; display: grid; gap: 16px; }
+  .pg-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .pg-status-line strong { font-size: 13px; }
+  .pg-status-line .hint { color: var(--ink-3); font-size: 12px; }
+  .pg-status-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--ink-3); background: var(--surface-soft); }
+  .pg-status-chip.ok { color: var(--green); background: var(--green-soft); border-color: var(--green-line); }
+  .pg-status-chip.warn { color: var(--amber); background: var(--amber-soft); border-color: var(--amber-line); }
+  .pg-status-chip.critical { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
+  .pg-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .pg-metric { border: 1px solid var(--line); border-radius: 9px; padding: 11px 13px; background: var(--surface-soft); }
+  .pg-metric.warn { border-color: var(--amber-line); background: var(--amber-soft); }
+  .pg-metric.critical { border-color: var(--red-line); background: var(--red-soft); }
+  .pg-metric span { display: block; color: var(--ink-3); font-size: 12px; }
+  .pg-metric b { display: block; margin-top: 4px; font-size: 20px; line-height: 1.2; font-weight: 700; }
+  .pg-metric small { display: block; color: var(--ink-3); font-size: 11px; margin-top: 3px; word-break: break-word; }
+  .pg-section { border-top: 1px solid var(--line); padding-top: 15px; }
+  .pg-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 10px; }
+  .pg-section-head strong { font-size: 13px; }
+  .pg-section-head .hint, .pg-hint { color: var(--ink-3); font-size: 12px; }
+  .pg-hint { margin: 8px 0 0; line-height: 1.5; }
+  .pg-form-row { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: 10px 14px; align-items: end; }
+  .pg-form-row .field { margin-bottom: 0; }
+  .pg-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pg-schedule-state { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+  .pg-schedule-state.scheduled { border-color: var(--brand-line); background: var(--brand-soft); }
+  .pg-schedule-state.running { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+  .pg-recent { margin-top: 12px; display: grid; gap: 6px; }
+  .pg-recent-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); font-size: 12px; color: var(--ink-3); }
+  .pg-recent-row b { color: var(--ink-2); font-size: 12px; }
+  .pg-recent-row .st { font-weight: 600; }
+  .pg-recent-row .st.succeeded { color: var(--green); }
+  .pg-recent-row .st.failed, .pg-recent-row .st.missed { color: var(--red); }
+  .pg-recent-row .st.running, .pg-recent-row .st.scheduled { color: var(--amber); }
+  .pg-thresholds { border-top: 1px solid var(--line); padding-top: 13px; }
+  .pg-thresholds summary { cursor: pointer; color: var(--ink-2); font-size: 13px; font-weight: 600; }
+  .pg-threshold-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-top: 12px; align-items: end; }
+  .pg-threshold-grid .field { margin-bottom: 0; }
+  .pg-threshold-meta { color: var(--ink-3); font-size: 12px; margin: 10px 0 0; }
+  @media (max-width: 760px) {
+    .pg-metrics, .pg-threshold-grid { grid-template-columns: minmax(0, 1fr); }
+    .pg-form-row { grid-template-columns: minmax(0, 1fr); }
+  }
+  .alert-mask { position: fixed; inset: 0; z-index: 250; background: rgba(17, 24, 39, .45); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .alert-mask[hidden] { display: none; }
+  .alert-dialog { width: min(520px, 100%); background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 24px 60px -12px rgba(0,0,0,.45); overflow: hidden; }
+  .alert-dialog h3 { margin: 0; padding: 15px 18px 11px; font-size: 16px; }
+  .alert-dialog.warn h3 { color: var(--amber); background: var(--amber-soft); border-bottom: 1px solid var(--amber-line); }
+  .alert-dialog.critical h3 { color: var(--red); background: var(--red-soft); border-bottom: 1px solid var(--red-line); }
+  .alert-body { padding: 14px 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; }
+  .alert-body ul { margin: 0; padding-left: 18px; }
+  .alert-body li { margin: 3px 0; }
+  .alert-note { color: var(--ink-3); font-size: 12px; }
+  .alert-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 11px 18px 15px; }
+
   /* ---------- 列表 ---------- */
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -450,6 +510,7 @@
   </nav>
 
   <div class="panel" id="panel-disk" data-panel="disk" role="tabpanel" aria-labelledby="tab-disk">
+  <div class="disk-alert" id="diskAlertBanner" hidden></div>
   <section class="card" aria-labelledby="diskTitle">
     <div class="card-head">
       <h2 id="diskTitle">服务器磁盘</h2><span class="hint">业务数据盘 · 查看时更新</span>
@@ -472,6 +533,57 @@
       <div class="disk-compose" id="diskCompose"></div>
       <div class="disk-grid" id="diskRows"></div>
       <p class="disk-breakdown-note" id="diskBreakdownNote" hidden></p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="pgMaintTitle">
+    <div class="card-head">
+      <h2 id="pgMaintTitle">PostgreSQL 多事务锁</h2><span class="hint">自动冻结监控 · 约每 60 秒更新</span>
+    </div>
+    <div class="pg-maintenance" aria-live="polite">
+      <div class="pg-status-line">
+        <span class="pg-status-chip" id="pgMxChip">等待采样</span>
+        <strong id="pgMxStatus">正在读取多事务锁状态</strong>
+        <span class="hint" id="pgMxObserved"></span>
+      </div>
+      <div class="pg-metrics">
+        <div class="pg-metric" id="pgMxSizeBox"><span>pg_multixact 占用</span><b class="num" id="pgMxSize">—</b><small>旧锁文件实际大小</small></div>
+        <div class="pg-metric" id="pgMxLagBox"><span>最旧边界落后</span><b class="num" id="pgMxLag">—</b><small id="pgMxLagMeta">等待采样</small></div>
+        <div class="pg-metric" id="pgMxHolderBox"><span>最旧边界持有库</span><b id="pgMxHolder">—</b><small id="pgMxHolderMeta">等待采样</small></div>
+      </div>
+      <div class="pg-section">
+        <div class="pg-section-head"><strong>预约自动冻结</strong><span class="hint">到点由服务器宿主机执行全库冻结并截断旧文件</span></div>
+        <div class="pg-schedule-state" id="pgScheduleState">正在读取预约状态</div>
+        <div class="pg-form-row" style="margin-top:12px">
+          <div class="field">
+            <label class="label" for="pgScheduleAt">执行时间（浏览器本地时区）</label>
+            <input class="input" id="pgScheduleAt" type="datetime-local">
+          </div>
+          <div class="field">
+            <label class="label" for="pgScheduleReason">备注（可选）</label>
+            <input class="input" id="pgScheduleReason" maxlength="200" placeholder="如：多事务锁偏高，例行冻结">
+          </div>
+        </div>
+        <div class="pg-actions">
+          <button class="btn btn-primary" id="pgScheduleSubmit" type="button">预约自动冻结</button>
+          <button class="btn btn-danger" id="pgCancelSchedule" type="button" hidden>取消预约</button>
+        </div>
+        <p class="pg-hint">至少提前 2 分钟预约，最多 30 天；建议选择业务低峰时段（北京时间凌晨 02:00–05:00）。冻结会占用较多磁盘 I/O，单次约十余分钟。</p>
+        <div class="pg-recent" id="pgScheduleRecent"></div>
+      </div>
+      <details class="pg-thresholds">
+        <summary>调整告警阈值</summary>
+        <div class="pg-threshold-grid">
+          <div class="field"><label class="label" for="thMxWarn">多事务锁警告（GiB）</label><input class="input" id="thMxWarn" type="number" step="any"></div>
+          <div class="field"><label class="label" for="thMxCrit">多事务锁告急（GiB）</label><input class="input" id="thMxCrit" type="number" step="any"></div>
+          <div class="field"><label class="label" for="thLagWarn">边界落后警告（百万个）</label><input class="input" id="thLagWarn" type="number" step="any"></div>
+          <div class="field"><label class="label" for="thLagCrit">边界落后告急（百万个）</label><input class="input" id="thLagCrit" type="number" step="any"></div>
+          <div class="field"><label class="label" for="thDiskWarn">磁盘使用率警告（%）</label><input class="input" id="thDiskWarn" type="number" step="1"></div>
+          <div class="field"><label class="label" for="thDiskCrit">磁盘使用率告急（%）</label><input class="input" id="thDiskCrit" type="number" step="1"></div>
+        </div>
+        <div class="pg-actions"><button class="btn" id="pgSaveThresholds" type="button">保存阈值</button></div>
+        <p class="pg-threshold-meta" id="pgThresholdMeta"></p>
+      </details>
     </div>
   </section>
   </div>
@@ -617,6 +729,17 @@
   <a href="/about">关于</a>
 </footer>
 
+<div class="alert-mask" id="alertMask" hidden>
+  <div class="alert-dialog" id="alertDialog" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle">
+    <h3 id="alertTitle">需要关注</h3>
+    <div class="alert-body" id="alertBody"></div>
+    <div class="alert-actions">
+      <button class="link-btn" id="alertDismiss" type="button">知道了</button>
+      <button class="btn btn-primary" id="alertGo" type="button">去预约处理</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts"></div>
 
 <script>
@@ -650,6 +773,11 @@
     diskTimer: null,
     diskBusy: false,
     diskRequestId: 0,
+    diskData: null,
+    pgData: null,
+    pgThresholdsDirty: false,
+    alertSignature: '',
+    alertDismissed: '',
     busy: false
   };
 
@@ -1267,7 +1395,8 @@
       && data.total_bytes > 0 && data.available_bytes >= 0 && data.available_bytes <= data.total_bytes
       && data.used_percent >= 0 && data.used_percent <= 100 && Number.isFinite(Date.parse(data.observed_at));
     if (!valid) { diskUnknown('监控数据缺失或过期，不能判断当前容量'); return; }
-    var level = data.used_percent >= 90 ? 'critical' : data.used_percent >= 80 ? 'warn' : 'ok';
+    var warnAt = Number(data.warning_percent || 80), critAt = Number(data.critical_percent || 90);
+    var level = data.used_percent >= critAt ? 'critical' : data.used_percent >= warnAt ? 'warn' : 'ok';
     var freeGiB = (data.available_bytes / 1073741824).toFixed(1);
     $('diskPercent').textContent = data.used_percent.toFixed(1) + '%';
     $('diskStatus').className = 'disk-status ' + level;
@@ -1277,8 +1406,280 @@
     $('diskFill').style.width = data.used_percent + '%';
     $('diskTrack').setAttribute('aria-valuenow', String(data.used_percent));
     $('diskDetail').textContent = '剩余 ' + freeGiB + ' GiB / 总计 ' + (data.total_bytes / 1073741824).toFixed(1)
-      + ' GiB · 采样时间（北京）' + beijing(data.observed_at) + ' · 80% 提醒，90% 告急';
+      + ' GiB · 采样时间（北京）' + beijing(data.observed_at) + ' · ' + warnAt + '% 提醒，' + critAt + '% 告急';
     renderDiskBreakdown(data);
+  }
+
+  /* ---------------- 多事务锁监控与冻结预约 ---------------- */
+
+  var PG_UNKNOWN_REASONS = {
+    snapshot_missing: '等待宿主机首次采样',
+    snapshot_stale: '采样已过期',
+    snapshot_error: '采样失败',
+    snapshot_incomplete: '采样字段不完整',
+    snapshot_inconsistent: '采样数据不一致',
+    snapshot_invalid: '采样文件无效'
+  };
+  var PG_JOB_STATUS = {
+    scheduled: '待执行', running: '执行中', succeeded: '成功',
+    failed: '失败', missed: '已错过', cancelled: '已取消'
+  };
+
+  function roleLabel(role) {
+    return role === 'admin' ? '管理员' : role === 'operator' ? '运维员' : (role || '—');
+  }
+
+  function pgGiB(bytes) {
+    return bytes == null ? '—' : (bytes / 1073741824).toFixed(2) + ' GiB';
+  }
+
+  function pgLagText(value) {
+    if (value == null) return '—';
+    return value >= 1000000 ? (value / 1000000).toFixed(1) + ' 百万'
+      : Number(value).toLocaleString('zh-CN');
+  }
+
+  function plainNumber(value, digits) {
+    var text = Number(value).toFixed(digits);
+    return text.replace(/\.?0+$/, '') || '0';
+  }
+
+  function localDateTimeValue(d) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+      + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function pgJobSummary(job) {
+    var r = job.result || {};
+    if (job.status === 'succeeded') {
+      var before = r.before || {}, after = r.after || {}, parts = [];
+      if (before.pg_multixact_bytes != null && after.pg_multixact_bytes != null) {
+        parts.push('pg_multixact ' + pgGiB(before.pg_multixact_bytes) + ' → ' + pgGiB(after.pg_multixact_bytes));
+      }
+      if (before.lag != null && after.lag != null) {
+        parts.push('边界落后 ' + pgLagText(before.lag) + ' → ' + pgLagText(after.lag));
+      }
+      return parts.join('；');
+    }
+    if (job.status === 'failed') return '失败：' + (job.error || '未知错误');
+    if (job.status === 'missed') return '到点未执行（服务器当时不可用或超出等待窗口），请重新预约';
+    if (job.status === 'cancelled') return '已取消' + (job.cancelled_by_name ? ' · ' + job.cancelled_by_name + '（' + roleLabel(job.cancelled_by_role) + '）' : '');
+    if (job.status === 'running') return '服务器正在执行冻结';
+    return '';
+  }
+
+  function setPgMetricTone(elementId, tone) {
+    var el = $(elementId);
+    if (!el) return;
+    el.className = 'pg-metric' + (tone ? ' ' + tone : '');
+  }
+
+  function renderPgMaintenanceUnknown(message) {
+    $('pgScheduleRecent').innerHTML = '';
+    $('pgMxChip').className = 'pg-status-chip';
+    $('pgMxChip').textContent = '未知';
+    $('pgMxStatus').textContent = '多事务锁监控暂不可用';
+    $('pgMxObserved').textContent = message || '等待最新采样';
+    $('pgMxSize').textContent = '—';
+    $('pgMxLag').textContent = '—';
+    $('pgMxLagMeta').textContent = '等待采样';
+    $('pgMxHolder').textContent = '—';
+    $('pgMxHolderMeta').textContent = '等待采样';
+    setPgMetricTone('pgMxSizeBox', '');
+    setPgMetricTone('pgMxLagBox', '');
+    setPgMetricTone('pgMxHolderBox', '');
+  }
+
+  function renderPgMaintenance(data) {
+    if (!data || !data.monitoring || !data.thresholds) {
+      renderPgMaintenanceUnknown('读取多事务锁监控失败');
+      return;
+    }
+    state.pgData = data;
+    var m = data.monitoring, t = data.thresholds, level = m.status || 'unknown';
+    var chip = $('pgMxChip');
+    chip.className = 'pg-status-chip' + (level === 'ok' || level === 'warn' || level === 'critical' ? ' ' + level : '');
+    chip.textContent = level === 'critical' ? '告急' : level === 'warn' ? '警告' : level === 'ok' ? '正常' : '未知';
+    $('pgMxStatus').textContent = level === 'critical' ? '多事务锁超出告急阈值，请尽快预约冻结'
+      : level === 'warn' ? '多事务锁接近阈值，建议安排冻结'
+      : level === 'ok' ? '多事务锁占用正常' : '多事务锁监控暂不可用';
+    $('pgMxObserved').textContent = m.known ? '采样（北京）' + beijing(m.observed_at)
+      : (PG_UNKNOWN_REASONS[m.errors && m.errors[0]] || '等待最新采样');
+    $('pgMxSize').textContent = m.known ? pgGiB(m.pg_multixact_bytes) : '—';
+    $('pgMxLag').textContent = m.known ? pgLagText(m.lag) : '—';
+    $('pgMxLagMeta').textContent = m.known
+      ? 'next ' + Number(m.next_multixact_id).toLocaleString('zh-CN') + ' · oldest ' + Number(m.oldest_multi_xid).toLocaleString('zh-CN')
+      : '等待采样';
+    $('pgMxHolder').textContent = m.known ? (m.oldest_database || '—') : '—';
+    $('pgMxHolderMeta').textContent = m.known
+      ? 'datminmxid ' + Number(m.oldest_datminmxid).toLocaleString('zh-CN')
+      + (m.telemetry_inbox_relminmxid != null ? ' · inbox ' + Number(m.telemetry_inbox_relminmxid).toLocaleString('zh-CN') : '')
+      : '等待采样';
+    var sizeTone = '', lagTone = '';
+    if (m.known) {
+      if (m.pg_multixact_bytes >= t.multixact_critical_bytes) sizeTone = 'critical';
+      else if (m.pg_multixact_bytes >= t.multixact_warn_bytes) sizeTone = 'warn';
+      if (m.lag >= t.lag_critical) lagTone = 'critical';
+      else if (m.lag >= t.lag_warn) lagTone = 'warn';
+    }
+    setPgMetricTone('pgMxSizeBox', sizeTone);
+    setPgMetricTone('pgMxLagBox', lagTone);
+    setPgMetricTone('pgMxHolderBox', m.known ? '' : 'warn');
+
+    var thresholdFocus = ['thMxWarn', 'thMxCrit', 'thLagWarn', 'thLagCrit', 'thDiskWarn', 'thDiskCrit']
+      .some(function (id) { return document.activeElement === $(id); });
+    if (!state.pgThresholdsDirty && !thresholdFocus) {
+      $('thMxWarn').value = plainNumber(t.multixact_warn_bytes / 1073741824, 2);
+      $('thMxCrit').value = plainNumber(t.multixact_critical_bytes / 1073741824, 2);
+      $('thLagWarn').value = plainNumber(t.lag_warn / 1000000, 2);
+      $('thLagCrit').value = plainNumber(t.lag_critical / 1000000, 2);
+      $('thDiskWarn').value = String(t.disk_warn_percent);
+      $('thDiskCrit').value = String(t.disk_critical_percent);
+    }
+    $('pgThresholdMeta').textContent = t.updated_at
+      ? '阈值最近更新：' + beijing(t.updated_at) + ' · ' + (t.updated_by_name || '—')
+        + '（' + roleLabel(t.updated_by_role) + '）'
+      : '当前使用默认阈值。';
+
+    var stateEl = $('pgScheduleState');
+    var schedule = data.schedule;
+    if (schedule) {
+      stateEl.className = 'pg-schedule-state ' + (schedule.status === 'scheduled' ? 'scheduled' : 'running');
+      if (schedule.status === 'scheduled') {
+        stateEl.textContent = '已预约：北京时间 ' + beijing(schedule.scheduled_at) + ' 执行 · 操作人 '
+          + (schedule.created_by_name || '—') + '（' + roleLabel(schedule.created_by_role) + '）'
+          + (schedule.reason ? ' · 备注：' + schedule.reason : '');
+      } else {
+        stateEl.textContent = '冻结执行中：开始于 ' + beijing(schedule.started_at || schedule.scheduled_at)
+          + ' · 操作人 ' + (schedule.created_by_name || '—') + '（' + roleLabel(schedule.created_by_role) + '）';
+      }
+    } else {
+      stateEl.className = 'pg-schedule-state';
+      stateEl.textContent = '当前没有待执行的冻结预约。';
+    }
+    $('pgCancelSchedule').hidden = !schedule || schedule.status !== 'scheduled';
+    $('pgScheduleSubmit').disabled = !!schedule;
+
+    if (!$('pgScheduleAt').value) {
+      var suggestion = new Date(Date.now() + 10 * 60 * 1000);
+      suggestion.setSeconds(0, 0);
+      suggestion.setMinutes(Math.ceil(suggestion.getMinutes() / 5) * 5);
+      $('pgScheduleAt').value = localDateTimeValue(suggestion);
+    }
+    var recent = Array.isArray(data.recent) ? data.recent : [];
+    if (recent.length) {
+      $('pgScheduleRecent').innerHTML = recent.map(function (job) {
+        var label = PG_JOB_STATUS[job.status] || job.status;
+        return '<div class="pg-recent-row"><b>' + esc(beijing(job.scheduled_at)) + '</b>'
+          + '<span class="st ' + esc(job.status) + '">' + esc(label) + '</span>'
+          + '<span>操作人 ' + esc(job.created_by_name || '—') + '（' + esc(roleLabel(job.created_by_role)) + '）</span>'
+          + (job.reason ? '<span>备注 ' + esc(job.reason) + '</span>' : '')
+          + '<span>' + esc(pgJobSummary(job)) + '</span></div>';
+      }).join('');
+    } else {
+      $('pgScheduleRecent').innerHTML = '<div class="hint">暂无预约与执行记录</div>';
+    }
+  }
+
+  function computeHealthAlerts(disk, pgData) {
+    var alerts = [], severity = 'ok';
+    function bump(level) {
+      if (level === 'critical') severity = 'critical';
+      else if (level === 'warn' && severity !== 'critical') severity = 'warn';
+    }
+    var diskThresholds = (pgData && pgData.thresholds) || null;
+    if (disk && disk.known === true && disk.used_percent != null) {
+      var used = Number(disk.used_percent);
+      var warnAt = Number((diskThresholds && diskThresholds.disk_warn_percent) || disk.warning_percent || 80);
+      var critAt = Number((diskThresholds && diskThresholds.disk_critical_percent) || disk.critical_percent || 90);
+      if (used >= critAt) {
+        bump('critical');
+        alerts.push('数据盘已使用 ' + used.toFixed(1) + '%，达到告急阈值 ' + critAt + '%。');
+      } else if (used >= warnAt) {
+        bump('warn');
+        alerts.push('数据盘已使用 ' + used.toFixed(1) + '%，达到警告阈值 ' + warnAt + '%。');
+      }
+    }
+    if (pgData && pgData.monitoring && pgData.monitoring.known === true && pgData.thresholds) {
+      var m = pgData.monitoring, t = pgData.thresholds;
+      if (m.pg_multixact_bytes >= t.multixact_critical_bytes) {
+        bump('critical');
+        alerts.push('pg_multixact 占用 ' + pgGiB(m.pg_multixact_bytes) + '，达到告急阈值 ' + pgGiB(t.multixact_critical_bytes) + '。');
+      } else if (m.pg_multixact_bytes >= t.multixact_warn_bytes) {
+        bump('warn');
+        alerts.push('pg_multixact 占用 ' + pgGiB(m.pg_multixact_bytes) + '，达到警告阈值 ' + pgGiB(t.multixact_warn_bytes) + '。');
+      }
+      if (m.lag >= t.lag_critical) {
+        bump('critical');
+        alerts.push('最旧 MultiXact 边界落后 ' + pgLagText(m.lag) + ' 个编号，达到告急阈值 ' + pgLagText(t.lag_critical) + '。');
+      } else if (m.lag >= t.lag_warn) {
+        bump('warn');
+        alerts.push('最旧 MultiXact 边界落后 ' + pgLagText(m.lag) + ' 个编号，达到警告阈值 ' + pgLagText(t.lag_warn) + '。');
+      }
+    }
+    return { severity: severity, alerts: alerts };
+  }
+
+  function updateAlertUi(disk, pgData) {
+    var result = computeHealthAlerts(disk, pgData);
+    var banner = $('diskAlertBanner');
+    var pgUnknown = pgData && pgData.monitoring && pgData.monitoring.known === false;
+    if (result.alerts.length) {
+      banner.hidden = false;
+      banner.className = 'disk-alert ' + result.severity;
+      banner.textContent = (result.severity === 'critical' ? '告急：' : '提醒：')
+        + result.alerts.join(' ')
+        + ' 请及时提醒管理员，并在下方预约自动冻结或人工处理。';
+    } else if (pgUnknown) {
+      banner.hidden = false;
+      banner.className = 'disk-alert unknown';
+      banner.textContent = 'PostgreSQL 多事务锁监控暂不可用（'
+        + (PG_UNKNOWN_REASONS[pgData.monitoring.errors && pgData.monitoring.errors[0]] || '等待最新采样')
+        + '），请检查宿主机采集任务。';
+    } else {
+      banner.hidden = true;
+      banner.textContent = '';
+    }
+    var signature = result.severity + '|' + result.alerts.join('|');
+    state.alertSignature = signature;
+    if (!result.alerts.length) {
+      $('alertMask').hidden = true;
+      return;
+    }
+    if (signature === state.alertDismissed) return;
+    var dialog = $('alertDialog');
+    dialog.className = 'alert-dialog ' + result.severity;
+    $('alertTitle').textContent = result.severity === 'critical'
+      ? '服务器磁盘或多事务锁告急，请立即处理' : '服务器磁盘或多事务锁需要关注';
+    var body = $('alertBody');
+    body.replaceChildren();
+    var list = document.createElement('ul');
+    result.alerts.forEach(function (text) {
+      var li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    });
+    body.appendChild(list);
+    var note = document.createElement('div');
+    note.className = 'alert-note';
+    note.textContent = '请常规运维人员及时提醒管理员。任何已登录角色都可以在下方选择低峰时间预约自动冻结；磁盘使用率接近上限时请优先人工处理。';
+    body.appendChild(note);
+    $('alertMask').hidden = false;
+  }
+
+  async function refreshPgMaintenance() {
+    if (!state.token) return;
+    try {
+      var data = await api('/pg-maintenance', { cache: 'no-store' });
+      renderPgMaintenance(data);
+      updateAlertUi(state.diskData, data);
+    } catch (e) {
+      if (e.message !== 'unauthorized') {
+        renderPgMaintenanceUnknown('读取多事务锁监控失败');
+        updateAlertUi(state.diskData, null);
+      }
+    }
   }
 
   async function loadDiskCapacity(attemptsLeft) {
@@ -1292,15 +1693,30 @@
     var controller = new AbortController();
     var timeout = setTimeout(function () { controller.abort(); }, 10000);
     try {
-      var data = await api('/disk-capacity', { method: reading ? 'GET' : 'POST', cache: 'no-store', signal: controller.signal });
+      var diskPromise = api('/disk-capacity', { method: reading ? 'GET' : 'POST', cache: 'no-store', signal: controller.signal });
+      var pgPromise = api('/pg-maintenance', { cache: 'no-store', signal: controller.signal })
+        .catch(function (error) { return { __error: error }; });
+      var results = await Promise.all([diskPromise, pgPromise]);
+      var disk = results[0], pg = results[1];
+      if (pg && pg.__error) {
+        if (pg.__error.message === 'unauthorized') throw pg.__error;
+        pg = null;
+      }
       if (state.token === token && state.diskRequestId === requestId) {
-        renderDiskCapacity(data);
+        state.diskData = disk;
+        renderDiskCapacity(disk);
+        if (pg) renderPgMaintenance(pg);
+        else renderPgMaintenanceUnknown('读取多事务锁监控失败');
+        updateAlertUi(disk, pg);
         // 主机扫描可达数十秒，快轮窗口必须盖住它；标记文件一消失 sampling 即转 false，轮询自然停止
-        if (data && data.sampling) next = reading ? attemptsLeft : 36;
+        if (disk && disk.sampling) next = reading ? attemptsLeft : 36;
       }
     } catch (e) {
       if (state.token === token && state.diskRequestId === requestId && e.message !== 'unauthorized') {
+        state.diskData = null;
         diskUnknown('读取失败，请检查服务器监控或稍后刷新');
+        renderPgMaintenanceUnknown('读取失败，请检查服务器监控或稍后刷新');
+        updateAlertUi(null, state.pgData);
       }
     } finally {
       clearTimeout(timeout);
@@ -1312,6 +1728,103 @@
   }
 
   $('diskRefresh').addEventListener('click', loadDiskCapacity);
+
+  $('pgScheduleSubmit').addEventListener('click', async function () {
+    var raw = $('pgScheduleAt').value;
+    if (!raw) { toast('warn', '请选择执行时间'); return; }
+    var when = new Date(raw);
+    if (!Number.isFinite(when.getTime())) { toast('warn', '执行时间格式无效'); return; }
+    var now = Date.now();
+    if (when.getTime() < now + 2 * 60 * 1000) { toast('warn', '预约时间至少要在两分钟之后'); return; }
+    if (when.getTime() > now + 30 * 24 * 3600 * 1000) { toast('warn', '预约时间不能超过 30 天'); return; }
+    this.disabled = true;
+    try {
+      await api('/pg-maintenance/schedule', {
+        method: 'POST',
+        body: JSON.stringify({ scheduled_at: when.toISOString(), reason: $('pgScheduleReason').value.trim() })
+      });
+      $('pgScheduleReason').value = '';
+      toast('ok', '已预约自动冻结');
+      await refreshPgMaintenance();
+    } catch (e) {
+      if (e.message !== 'unauthorized') toast('err', e.message);
+    } finally {
+      this.disabled = !!(state.pgData && state.pgData.schedule);
+    }
+  });
+
+  $('pgCancelSchedule').addEventListener('click', async function () {
+    var schedule = state.pgData && state.pgData.schedule;
+    if (!schedule) return;
+    if (!window.confirm('确定取消已预约的自动冻结？')) return;
+    this.disabled = true;
+    try {
+      await api('/pg-maintenance/schedule/' + encodeURIComponent(String(schedule.id)) + '/cancel', { method: 'POST' });
+      toast('ok', '已取消预约');
+      await refreshPgMaintenance();
+    } catch (e) {
+      if (e.message !== 'unauthorized') toast('err', e.message);
+    } finally {
+      this.disabled = false;
+    }
+  });
+
+  ['thMxWarn', 'thMxCrit', 'thLagWarn', 'thLagCrit', 'thDiskWarn', 'thDiskCrit'].forEach(function (inputId) {
+    $(inputId).addEventListener('input', function () { state.pgThresholdsDirty = true; });
+  });
+
+  $('pgSaveThresholds').addEventListener('click', async function () {
+    var mxWarn = parseFloat($('thMxWarn').value);
+    var mxCrit = parseFloat($('thMxCrit').value);
+    var lagWarn = parseFloat($('thLagWarn').value);
+    var lagCrit = parseFloat($('thLagCrit').value);
+    var diskWarn = parseInt($('thDiskWarn').value, 10);
+    var diskCrit = parseInt($('thDiskCrit').value, 10);
+    if (![mxWarn, mxCrit, lagWarn, lagCrit, diskWarn, diskCrit].every(Number.isFinite)) {
+      toast('warn', '请填写完整有效的阈值');
+      return;
+    }
+    if (mxWarn < 0.02 || mxCrit <= mxWarn || lagWarn < 1 || lagCrit <= lagWarn
+      || diskWarn < 50 || diskWarn > 99 || diskCrit <= diskWarn || diskCrit > 100) {
+      toast('warn', '阈值范围无效，请检查后再保存');
+      return;
+    }
+    this.disabled = true;
+    try {
+      await api('/pg-maintenance/thresholds', {
+        method: 'PUT',
+        body: JSON.stringify({
+          multixact_warn_bytes: Math.round(mxWarn * 1073741824),
+          multixact_critical_bytes: Math.round(mxCrit * 1073741824),
+          lag_warn: Math.round(lagWarn * 1000000),
+          lag_critical: Math.round(lagCrit * 1000000),
+          disk_warn_percent: diskWarn,
+          disk_critical_percent: diskCrit
+        })
+      });
+      state.pgThresholdsDirty = false;
+      toast('ok', '阈值已更新');
+      await refreshPgMaintenance();
+      if (state.diskData) renderDiskCapacity(state.diskData);
+    } catch (e) {
+      if (e.message !== 'unauthorized') toast('err', e.message);
+    } finally {
+      this.disabled = false;
+    }
+  });
+
+  $('alertDismiss').addEventListener('click', function () {
+    state.alertDismissed = state.alertSignature;
+    $('alertMask').hidden = true;
+  });
+
+  $('alertGo').addEventListener('click', function () {
+    state.alertDismissed = state.alertSignature;
+    $('alertMask').hidden = true;
+    var card = document.getElementById('pgMaintTitle');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(function () { $('pgScheduleAt').focus(); }, 250);
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       stopOpsPolling();

@@ -371,13 +371,13 @@ watch(() => route.query.q, (value) => {
   color: var(--brand);
 }
 
-@media (max-width: 1100px) {
+@container business (max-width: 1100px) {
   .device-table {
     min-width: 880px;
   }
 }
 
-@media (max-width: 900px) {
+@container business (max-width: 900px) {
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -392,7 +392,7 @@ watch(() => route.query.q, (value) => {
   }
 }
 
-@media (max-width: 680px) {
+@container business (max-width: 680px) {
   .device-table {
     min-width: 720px;
   }
@@ -406,5 +406,10 @@ watch(() => route.query.q, (value) => {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
   }
+}
+
+@container business (max-width: 900px) {
+  .with-assistant .device-table { min-width: 824px; }
+  .with-assistant .device-table :is(th, td) { padding-inline: 8px; }
 }
 </style>

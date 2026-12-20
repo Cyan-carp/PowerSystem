@@ -630,7 +630,7 @@ onUnmounted(() => {
                 <template v-if="item.status === 'active' && item.next_run_at">
                   下次执行 {{ stamp(item.next_run_at) }}（{{ across(item.next_run_at) }}）
                 </template>
-                <template v-else-if="item.reason">{{ item.reason }}</template>
+                <span v-else-if="item.reason" data-ai-exclude>{{ item.reason }}</span>
                 <template v-else>暂无排期</template>
                 <span v-if="item.grant"> · 授权至 {{ stamp(item.grant.expires_at) }}</span>
               </p>
@@ -1602,7 +1602,7 @@ onUnmounted(() => {
   .preview-body > .pv-section, .preview-body > .choice-group { grid-column: 1; }
   .preview-body > .compare-fields, .preview-body > .sampling { grid-column: 2; }
 }
-@media (max-width: 900px) {
+@container business (max-width: 900px) {
   .task {
     flex-wrap: wrap;
   }
@@ -1615,7 +1615,7 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 760px) {
+@container business (max-width: 760px) {
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1628,7 +1628,9 @@ onUnmounted(() => {
   .strip-cell:nth-child(4) {
     border-top: 1px solid var(--line-soft);
   }
+}
 
+@media (max-width: 760px) {
   .pv-form, .pv-section { grid-template-columns: minmax(0, 1fr); }
 
   .pv-stats {

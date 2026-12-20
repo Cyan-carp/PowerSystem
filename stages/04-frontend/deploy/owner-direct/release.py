@@ -14,7 +14,9 @@ so a failed run is finished by running the same command again.
 import argparse
 import datetime
 import json
+import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -154,7 +156,6 @@ def public_check(spec):
     means DNS/CDN/cache, not a bad candidate. It is printed as a number you can read
     instead of a check you have to perform.
     """
-    import re
     import urllib.request
 
     base = 'https://www.cyancarp.cn'
@@ -205,6 +206,37 @@ def dirty_in(targets):
     return [line[3:] for line in lines if line.strip() and line[3:].startswith(prefixes)]
 
 
+def relay_rev_check(spec):
+    """Desktop relay watch.py only reconnects when its REV equals /version.json.
+
+    A frontend release changes that revision. Update both watch.py copies first;
+    a stale REV makes the relay refuse safely, but the omission is easy to miss.
+    """
+    if 'frontend' not in spec.get('targets', []):
+        return
+    source = ROOT / 'tools' / 'relay-watch' / 'watch.py'
+    if not source.is_file():
+        return
+    paths = [source]
+    local = os.environ.get('LOCALAPPDATA')
+    if local:
+        installed = pathlib.Path(local) / 'PowerSystem' / 'relay-watch' / 'watch.py'
+        if installed.is_file():
+            paths.append(installed)
+    want = spec['revision']
+    stale = []
+    for path in paths:
+        text = path.read_text(encoding='utf-8')
+        found = re.search(r"^REV = '([0-9a-f]{40})'$", text, re.M)
+        value = found.group(1) if found else None
+        if value != want:
+            stale.append(str(path) + '=' + (value[:12] if value else '未找到'))
+    if stale:
+        raise SystemExit('relay_rev_stale: 先同步中转脚本 REV 到本批 ' + want[:12]
+                         + ' 再发布：' + '；'.join(stale))
+    print('relay    REV=' + want[:12] + ' 同步 ' + str(len(paths)) + ' 份', flush=True)
+
+
 def up(args):
     name = args.name or default_name()
     path = spec_path_for(name)
@@ -233,6 +265,8 @@ def up(args):
     if args.dry_run:
         print('dry_run：未连服务器')
         return
+
+    relay_rev_check(spec)
 
     if stage_phase(path, 'build') != TERMINAL['build']:
         run(['launch.py', 'build', str(path)], 'build 上传与派生', path)

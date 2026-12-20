@@ -16,7 +16,7 @@ from rag_agent.knowledge import Embedding, point_id
 
 ROOT = Path(os.environ["RAG_DOCUMENT_ROOT"]) if "RAG_DOCUMENT_ROOT" in os.environ else Path(__file__).resolve().parents[3]
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "knowledge/sources.json"
-EXCLUDED_MARKER = "废案-旧智能体方案"
+EXCLUDED_MARKER = "旧智能体方案（废案）"
 
 
 class CharTokenizer:

@@ -1,0 +1,12 @@
+[Unit]
+Description=PowerSystem PostgreSQL multixact monitoring timer
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+Persistent=false
+Unit=powersystem-pg-multixact-snapshot.service
+
+[Install]
+WantedBy=timers.target

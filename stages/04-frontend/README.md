@@ -63,7 +63,7 @@ npm run test        # vitest（tests/ 下按模块拆分）
 页面标题只出现在顶栏一处，页内不再重复大标题。顶栏搜索把关键词带到 `/devices?q=`；
 右侧「告警解读」打开抽屉（结论 / 关键事实 / 建议动作 / 局限 / 证据快照，模型不可用时退回模板并标明）。
 
-## 展示业务补充（2026-11）
+## 展示业务补充
 
 | 能力 | 前端入口 | 组件 / 模块 | 后端约束 |
 | --- | --- | --- | --- |
@@ -71,11 +71,22 @@ npm run test        # vitest（tests/ 下按模块拆分）
 | 现场记录 | 设备详情、告警详情 | `FieldRecords.vue` | 开关 `POWERSYSTEM_FIELD_RECORD_WRITES`；`request_id` 幂等 |
 | 预测反馈 | 预测页 | `PredictionReview.vue` | 开关 `POWERSYSTEM_PREDICTION_FEEDBACK_WRITES`；`not_occurred` 窗口结束前提交 400；409 表示反馈版本或提交编号冲突 |
 | 助手附件 | 助手输入区 | `lib/useAssistantAttachments.ts` | 开关 `POWERSYSTEM_ASSISTANT_ATTACHMENTS`；5 MiB，支持 pdf/docx/xlsx/csv/txt/log |
+| 侧边 AI 助手 | 业务页右侧「问 AI」、指南「问助手」 | `App.vue`、`AssistantView.vue`、`lib/assistant-page.ts`、`lib/assistant-layout.ts` | 复用 `POST /api/v1/agent/runs` 的可选 `page_context` |
 | 会话归档 | 助手历史会话 | `AssistantView.vue` | 归档即从默认列表消失，可恢复 |
 | 账号与权限 | 账号与安全 | `AccountSettingsView.vue` | 管理员才能注册/停用；原始 user 才能停用管理员 |
 | 模型通道与额度 | 顶栏额度、模型面板 | `ModelPanel.vue`、`lib/model-usage.ts` | 仅管理员；五项功能，09/10 余额未接入 |
 
-详细设计与验收记录见 `notes/01-项目调研规划与开发建设记录/展示业务功能补充/00-索引·展示业务功能补充.md`。
+详细设计与验收记录见[展示业务功能补充](../../notes/01-项目调研规划与开发建设记录/展示业务功能补充/00-索引·展示业务功能补充.md)。
+
+### 侧边提问与当前页引用
+
+业务页与 `/assistant` 共用一份助手视图。指南只预填问题。普通提问在发送时读取允许引用的业务页，`message` 只含问题，摘录单独放入 `page_context`。可先预览或移除引用。账号与安全页、完整助手和附件检索不附带页面内容。
+
+`src/lib/assistant-layout.ts` 根据视口宽度和账号偏好计算布局。大于 900px 时首次默认并排，业务区为右侧面板留出空间，也可切换为悬浮。拖动左边界或聚焦后用方向键调宽，双击恢复自动宽度。最小化时保留当前草稿、对话和业务页筛选，再点「问 AI」恢复。
+
+`localStorage` 的 `ceoc.assistant.layout.<用户 ID>` 只保存 `mode`（`split` 或 `float`）和 `width`（手动宽度或 `null`）。窗口缩窄时只限制显示宽度，重新放大后恢复偏好。存储损坏时回退到默认布局，禁用存储时仍可在当前页调整。
+
+扩展可读页面时，先核对 `src/lib/assistant-page.ts` 的路由名单、字段范围、排除选择器与敏感行过滤，再检查阶段八的 `PAGE_NAMES` 是否接受同一路由。发送时重新取样，预览展开且内容变化时须复核后再次发送。重试沿用原始输入和幂等键。摘录与本轮工具限制见[侧边 AI 助手](../../notes/01-项目调研规划与开发建设记录/展示业务功能补充/13-侧边AI助手/01-侧边AI助手.md)和[阶段八接口](../08-agent-rag/README.md#接口与持久化)。
 
 演示台的“服务器磁盘”卡片读取受演示台登录保护的 `GET /api/v1/demo-console/disk-capacity`，
 显示宿主机业务数据盘（/srv/powersystem-data）的使用率、剩余空间和采样时间。页面打开后立即读取，此后每分钟刷新；
@@ -86,7 +97,7 @@ npm run test        # vitest（tests/ 下按模块拆分）
 
 ## 手机端
 
-两条断点分工，不额外维护第二套页面：
+壳层、业务页和侧边助手各自按可用宽度调整。
 
 - **≤900px（手机 + 竖屏平板）**：左侧 9 枚图标的竖条隐藏，改为底部四格导航
   （总览 / 告警 / 设备 / 助手）+「更多」底部抽屉（健康 / 预测 / 模型 / 报表 / 任务 / 演示台 / 账号与安全 / 关于）。
@@ -95,12 +106,13 @@ npm run test        # vitest（tests/ 下按模块拆分）
   底部固定元素统一读 `--mnav-h` / `--safe-b`（`env(safe-area-inset-bottom)`）。
 - **各页面 ≤760/900px**：指标卡与表单降为单列或两列，宽表格保留 `min-width` 走横向滑动，
   抽屉占满整屏；助手页会话卡按 `100dvh` 铺满顶栏与导航条之间。
+- **侧边助手**在 601–900px 时悬浮，可调宽。600px 及以下铺满屏幕，隐藏分隔条。两种窄屏布局都隐藏桌面模式切换按钮。
 
 配套：`index.html` 带 `viewport-fit=cover` 与主题色，`100dvh` 兜底地址栏伸缩，
 `PowerChart` 加 `touch-action: pan-y` 让横向拖动读点、纵向仍可滚动页面。
 安卓安装包把本目录的页面装进 WebView，见 `stages/12-android-client/README.md`。
 
-设计与验收记录（第八版）：`notes/01-项目调研规划与开发建设记录/08-第八版-移动端与安卓客户端/00-索引·第八版-移动端与安卓客户端.md`。
+设计与验收记录（第八版）：`notes/01-项目调研规划与开发建设记录/V8.0.0-移动端与安卓客户端/00-索引·V8.0.0-移动端与安卓客户端.md`。
 
 ## 接口契约
 
@@ -160,6 +172,7 @@ npm run test        # vitest（tests/ 下按模块拆分）
    `task_status` 有 `pending` 起点——否则界面的「生成中」等状态在本地永远验不到。
 3. **写接口事务**：`POST/PUT /agent/schedules` 只登记请求并回 202，**批准时**才落任务表（对齐真后端 `on_accept`）。
 4. **时间口径**：凡「按小时算日照」都用北京时间（`beijingHour()`），不依赖进程时区。
+5. **侧边提问**有页面摘录时由 Mock 按合成数据模拟回答，移除引用后沿用普通模拟回答。该路径可核对页面摘录和流式展示，无法验证真实模型判断或阶段八工具权限。
 
 `/ws/realtime` 每 5 秒推一帧遥测；`ws-ticket` 一次性消费，重连要重新取票。
 
